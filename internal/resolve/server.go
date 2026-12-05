@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"sync"
@@ -15,7 +16,7 @@ import (
 	"github.com/zfslalala/cmt/internal/llm"
 )
 
-//go:embed ui/index.html
+//go:embed ui
 var uiFS embed.FS
 
 // Server 是冲突解决界面：本地回环 HTTP 服务 + 内嵌页面。
@@ -41,8 +42,18 @@ func NewServer(s *Session, client *llm.Client, cfg AIConfig) (*Server, error) {
 		return nil, fmt.Errorf("监听本地端口失败: %w", err)
 	}
 	srv := &Server{session: s, client: client, aiCfg: cfg, ln: ln, token: randomToken(), finishCh: make(chan struct{})}
+	sub, err := fs.Sub(uiFS, "ui")
+	if err != nil {
+		return nil, fmt.Errorf("内嵌界面资源不可用: %w", err)
+	}
+	// 静态资源（index.html / app.css / app.js）直接由文件服务器提供，
+	// 加 no-store 避免改完样式后浏览器还拿旧缓存。
+	static := http.FileServer(http.FS(sub))
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", srv.handleIndex)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		static.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("/api/state", srv.guard(srv.handleState))
 	mux.HandleFunc("/api/resolve", srv.guard(srv.handleResolve))
 	mux.HandleFunc("/api/decision", srv.guard(srv.handleDecision))
@@ -80,21 +91,6 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
-}
-
-func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	data, err := uiFS.ReadFile("ui/index.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(data)
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {

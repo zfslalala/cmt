@@ -41,18 +41,15 @@ func Build(dir string) (*Session, error) {
 	}
 
 	for _, cf := range conflicts {
-		base, ours, theirs, err := git.ConflictThreeWay(dir, cf.Path)
-		if err != nil {
-			return nil, err
-		}
+		// 三方内容已由 ConflictedFiles 读取时带出，这里不再重复执行 git。
 		f := &FileState{
 			Path:        cf.Path,
 			Lang:        languageOf(cf.Path),
 			Manual:      cf.Manual,
 			Reason:      cf.Reason,
-			Base:        SplitLines(base),
-			Ours:        SplitLines(ours),
-			Theirs:      SplitLines(theirs),
+			Base:        SplitLines(cf.BaseContent),
+			Ours:        SplitLines(cf.OursContent),
+			Theirs:      SplitLines(cf.TheirsContent),
 			Resolutions: map[string]Resolution{},
 			Status:      StatusPending,
 		}
@@ -87,15 +84,15 @@ func Build(dir string) (*Session, error) {
 
 // ConflictCount 返回会话里需要决策的冲突块总数。
 func (s *Session) ConflictCount() int {
-	n := 0
-	for _, f := range s.Files {
-		n += len(f.Resolutions)
-	}
-	return n
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conflictCountLocked()
 }
 
 // TextFileCount 返回会送模型的文件数。
 func (s *Session) TextFileCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	n := 0
 	for _, f := range s.Files {
 		if !f.Manual && len(f.Resolutions) > 0 {

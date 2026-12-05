@@ -96,6 +96,18 @@ func (f *FileState) Unresolved() int {
 	return n
 }
 
+// SetAIResult 记录一次后台 AI 合并的结果，并同时把状态置为 done。
+// 后台 goroutine 与界面轮询并发，必须一次性在锁内写完，避免数据竞争。
+func (s *Session) SetAIResult(applied, conflicts int, elapsedMs int64, model string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.AIApplied = applied
+	s.AIConflicts = conflicts
+	s.AIElapsedMs = elapsedMs
+	s.AIModel = model
+	s.AIState = "done"
+}
+
 // SetAIState 更新后台 AI 的状态，供界面轮询展示。
 func (s *Session) SetAIState(state string) {
 	s.mu.Lock()
@@ -306,6 +318,15 @@ func (s *Session) Snapshot() Snapshot {
 		clone.Files = append(clone.Files, &copyF)
 	}
 	return clone
+}
+
+// conflictCountLocked 是 ConflictCount 的无锁版本，调用方必须已持锁。
+func (s *Session) conflictCountLocked() int {
+	n := 0
+	for _, f := range s.Files {
+		n += len(f.Resolutions)
+	}
+	return n
 }
 
 // Summary 返回每个文件的最终状态，供命令结束时的终端输出。

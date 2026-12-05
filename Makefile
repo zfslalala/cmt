@@ -1,4 +1,4 @@
-.PHONY: build install clean build-all test
+.PHONY: build install clean build-all test check-ui
 
 QG_APP_NAME = qg
 VERSION = 1.0.0
@@ -23,6 +23,10 @@ clean:
 # 运行测试
 test:
 	go test -v ./...
+
+# 校验内嵌界面资源（语法 / 导入导出 / 循环依赖 / 内联事件）
+check-ui:
+	./scripts/check-ui.sh
 
 # 交叉编译所有平台
 build-all:

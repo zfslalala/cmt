@@ -110,11 +110,7 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 				return
 			}
 			applied := session.ApplyAI(results)
-			session.AIApplied = applied
-			session.AIConflicts = session.ConflictCount()
-			session.AIElapsedMs = time.Since(started).Milliseconds()
-			session.AIModel = aiCfg.Model
-			session.SetAIState("done")
+			session.SetAIResult(applied, session.ConflictCount(), time.Since(started).Milliseconds(), aiCfg.Model)
 			fmt.Printf("✓ 后台 AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
 		}()
 	}

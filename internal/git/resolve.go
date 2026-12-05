@@ -19,6 +19,10 @@ type ConflictFile struct {
 	Reason string
 	// Manual 为 true 表示只能人工处理：不送模型，界面上只做整文件选择。
 	Manual bool
+	// 下面三份内容是读取时顺手带出来的，避免调用方再执行一次 git 读取。
+	BaseContent   []byte
+	OursContent   []byte
+	TheirsContent []byte
 }
 
 // ConflictedFiles 返回 dir 所在工作树中处于冲突状态（stage 未合并）的文件。
@@ -46,6 +50,7 @@ func ConflictedFiles(dir string) ([]ConflictFile, error) {
 			cf.Reason = "一侧删除了该文件"
 		}
 		cf.Manual = cf.Binary || cf.Reason != ""
+		cf.BaseContent, cf.OursContent, cf.TheirsContent = base, ours, theirs
 		files = append(files, cf)
 	}
 	return files, nil
