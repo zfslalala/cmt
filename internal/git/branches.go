@@ -296,3 +296,42 @@ func abortPull(dir string) error {
 	_, err := runGitInDir(dir, "rebase", "--abort")
 	return err
 }
+
+// LocalBranches 返回本地分支名（按名字排序），用于 shell 补全。
+func LocalBranches(dir string) ([]string, error) {
+	out, err := runGitInDir(dir, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+	if err != nil {
+		return nil, err
+	}
+	return splitNonEmpty(out), nil
+}
+
+// RemoteBranches 返回指定远程下的分支名（去掉 "origin/" 前缀）。
+func RemoteBranches(dir, remote string) ([]string, error) {
+	out, err := runGitInDir(dir, "for-each-ref", "--format=%(refname:short)", "refs/remotes/"+remote)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	prefix := remote + "/"
+	for _, name := range splitNonEmpty(out) {
+		if strings.HasPrefix(name, prefix) {
+			name = strings.TrimPrefix(name, prefix)
+		}
+		if name == "HEAD" || name == "" {
+			continue
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+func splitNonEmpty(out string) []string {
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			names = append(names, line)
+		}
+	}
+	return names
+}

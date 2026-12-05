@@ -86,7 +86,7 @@ func newRootCommand() *cobra.Command {
 
 	kbCmd.AddCommand(kbAttachCmd, kbStatusCmd)
 
-	rootCmd.AddCommand(newCMTCommand(), newGMTCommand(), fromCmd, pCmd, newWTCommand(), newRMCommand(), newResolveCommand(), kbCmd)
+	rootCmd.AddCommand(newCMTCommand(), newGMTCommand(), fromCmd, pCmd, newWTCommand(), newRMCommand(), newResolveCommand(), newDoctorCommand(), kbCmd)
 	return rootCmd
 }
 

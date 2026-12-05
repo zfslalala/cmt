@@ -211,49 +211,108 @@ func sideChanges(base, other []string) []change {
 }
 
 // diffOps 是经典 LCS 行 diff，返回相等/删除/插入序列。
+// diffOps 生成 a→b 的编辑操作序列。
+//
+// 用 Hirschberg 线性空间 LCS：内存只有 O(len(a)+len(b))，
+// 不再像原来的二维 DP 那样按行数平方占内存，因此可以处理更大的文件。
+// 时间仍是 O(n*m)，由调用方的行数上限兜底。
 func diffOps(a, b []string) []op {
-	n, m := len(a), len(b)
-	dp := make([][]int, n+1)
-	for i := range dp {
-		dp[i] = make([]int, m+1)
-	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				dp[i][j] = dp[i+1][j+1] + 1
-				continue
-			}
-			if dp[i+1][j] >= dp[i][j+1] {
-				dp[i][j] = dp[i+1][j]
-			} else {
-				dp[i][j] = dp[i][j+1]
-			}
-		}
-	}
+	pairs := lcsPairs(a, b)
 
-	ops := make([]op, 0, n+m)
+	ops := make([]op, 0, len(a)+len(b))
 	i, j := 0, 0
-	for i < n && j < m {
-		switch {
-		case a[i] == b[j]:
-			ops = append(ops, op{t: '=', ai: i, bi: j})
-			i++
-			j++
-		case dp[i+1][j] >= dp[i][j+1]:
+	for _, p := range pairs {
+		ai, bi := p[0], p[1]
+		for ; i < ai; i++ {
 			ops = append(ops, op{t: 'd', ai: i})
-			i++
-		default:
-			ops = append(ops, op{t: 'i', bi: j})
-			j++
 		}
+		for ; j < bi; j++ {
+			ops = append(ops, op{t: 'i', bi: j})
+		}
+		ops = append(ops, op{t: '=', ai: ai, bi: bi})
+		i, j = ai+1, bi+1
 	}
-	for ; i < n; i++ {
+	for ; i < len(a); i++ {
 		ops = append(ops, op{t: 'd', ai: i})
 	}
-	for ; j < m; j++ {
+	for ; j < len(b); j++ {
 		ops = append(ops, op{t: 'i', bi: j})
 	}
 	return ops
+}
+
+// lcsPairs 返回 a、b 的一个最长公共子序列（元素为下标对），
+// 采用 Hirschberg 算法：只保留两行 LCS 长度数组，空间 O(len(a)+len(b))。
+func lcsPairs(a, b []string) [][2]int {
+	if len(a) == 0 || len(b) == 0 {
+		return nil
+	}
+	if len(a) == 1 {
+		for j, bv := range b {
+			if bv == a[0] {
+				return [][2]int{{0, j}}
+			}
+		}
+		return nil
+	}
+
+	mid := len(a) / 2
+	head := lcsLengthsRow(a[:mid], b)       // 前缀：a[:mid] 对 b 每个前缀
+	tail := lcsLengthsRowSuffix(a[mid:], b) // 后缀：a[mid:] 对 b 每个后缀
+
+	best, bestJ := -1, 0
+	for j := 0; j <= len(b); j++ {
+		if sum := head[j] + tail[j]; sum > best {
+			best, bestJ = sum, j
+		}
+	}
+
+	left := lcsPairs(a[:mid], b[:bestJ])
+	right := lcsPairs(a[mid:], b[bestJ:])
+	pairs := make([][2]int, 0, len(left)+len(right))
+	pairs = append(pairs, left...)
+	for _, p := range right {
+		pairs = append(pairs, [2]int{p[0] + mid, p[1] + bestJ})
+	}
+	return pairs
+}
+
+// lcsLengthsRow 返回 a 对 b 每个前缀的 LCS 长度（len(b)+1 个值）。
+func lcsLengthsRow(a, b []string) []int {
+	prev := make([]int, len(b)+1)
+	curr := make([]int, len(b)+1)
+	for i := range a {
+		for j := range b {
+			if a[i] == b[j] {
+				curr[j+1] = prev[j] + 1
+			} else if prev[j+1] >= curr[j] {
+				curr[j+1] = prev[j+1]
+			} else {
+				curr[j+1] = curr[j]
+			}
+		}
+		prev, curr = curr, prev
+	}
+	return prev
+}
+
+// lcsLengthsRowSuffix 返回 a 对 b 每个后缀的 LCS 长度（下标 j 表示 b[j:]）。
+func lcsLengthsRowSuffix(a, b []string) []int {
+	prev := make([]int, len(b)+2)
+	curr := make([]int, len(b)+2)
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				curr[j] = prev[j+1] + 1
+			} else if prev[j] >= curr[j+1] {
+				curr[j] = prev[j]
+			} else {
+				curr[j] = curr[j+1]
+			}
+		}
+		prev, curr = curr, prev
+	}
+	return prev
 }
 
 // applyChanges 把 changes 应用到 base[start:end]，得到该侧的结果。

@@ -153,11 +153,24 @@ export function renderPanes() {
   panes.innerHTML = html;
   renderRail(f);
   alignRows();
-  panes.querySelectorAll(".cell").forEach(c => { if (c.scrollWidth > c.clientWidth + 2) c.title = c.textContent; });
+  // 逐格读 scrollWidth 会强制同步布局；大文件里这是主要卡顿来源，直接跳过。
+  const cells = panes.querySelectorAll(".cell");
+  if (cells.length <= maxMeasuredCells) {
+    cells.forEach(c => { if (c.scrollWidth > c.clientWidth + 2) c.title = c.textContent; });
+  }
 }
 
+// 大文件下逐行设置 minHeight 会触发行数次强制重排（5000 行能卡死页面），
+// 超过阈值就放弃像素级对齐——三栏高度差最多一两像素，肉眼几乎看不出。
+const maxAlignedRows = 600;
+const maxMeasuredCells = 1500;
+
 export function alignRows() {
-  document.querySelectorAll(".region .grid").forEach(g => {
+  const grids = document.querySelectorAll(".region .grid");
+  let totalRows = 0;
+  grids.forEach(g => { totalRows += Math.floor(g.children.length / 8); });
+  if (totalRows > maxAlignedRows) return;
+  grids.forEach(g => {
     const rows = Math.floor(g.children.length / 8);
     for (let k = 0; k < rows; k++) {
       const cells = [g.children[k * 8 + 1], g.children[k * 8 + 4], g.children[k * 8 + 7]];

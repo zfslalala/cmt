@@ -1,10 +1,14 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -91,19 +95,53 @@ func looksBinary(data []byte) bool {
 // ConflictThreeWay 读取某冲突文件的 base(:1)、ours(:2)、theirs(:3) 三个版本。
 // 某一段不存在（该侧新增或删除）时返回空切片而不是错误。
 func ConflictThreeWay(dir, path string) (base, ours, theirs []byte, err error) {
-	base, err = conflictStage(dir, path, 1)
+	stages, err := conflictStages(dir, path)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	ours, err = conflictStage(dir, path, 2)
+	return stages[0], stages[1], stages[2], nil
+}
+
+// conflictStages 用一次 git cat-file --batch 同时取 :1: :2: :3: 三份内容。
+// 原先每个 stage 要跑两次 git（cat-file -e + show），一个文件 6 次进程；
+// 大仓库里冲突文件一多，进程启动开销就盖过了真正的工作。
+func conflictStages(dir, path string) ([3][]byte, error) {
+	var stages [3][]byte
+	specs := []string{":1:" + path, ":2:" + path, ":3:" + path}
+	out, err := runGitInDirInput(dir, strings.Join(specs, "\n")+"\n", "cat-file", "--batch")
 	if err != nil {
-		return nil, nil, nil, err
+		return stages, err
 	}
-	theirs, err = conflictStage(dir, path, 3)
-	if err != nil {
-		return nil, nil, nil, err
+
+	reader := bufio.NewReader(strings.NewReader(out))
+	for i := range specs {
+		header, err := reader.ReadString('\n')
+		if err != nil {
+			return stages, fmt.Errorf("读取 %s 的 stage %d 失败: %w", path, i+1, err)
+		}
+		fields := strings.Fields(strings.TrimSpace(header))
+		if len(fields) >= 2 && fields[len(fields)-1] == "missing" {
+			// 该 stage 不存在（典型情况：一侧删除了文件）。
+			continue
+		}
+		if len(fields) < 3 {
+			return stages, fmt.Errorf("解析 %s 的 stage %d 输出失败: %s", path, i+1, strings.TrimSpace(header))
+		}
+		size, convErr := strconv.Atoi(fields[len(fields)-1])
+		if convErr != nil {
+			return stages, fmt.Errorf("解析 %s 的 stage %d 大小失败: %w", path, i+1, convErr)
+		}
+		buf := make([]byte, size)
+		if _, readErr := io.ReadFull(reader, buf); readErr != nil {
+			return stages, fmt.Errorf("读取 %s 的 stage %d 内容失败: %w", path, i+1, readErr)
+		}
+		stages[i] = buf
+		// 内容后面跟一个换行符，消费掉避免影响下一个对象。
+		if _, skipErr := reader.ReadByte(); skipErr != nil && !errors.Is(skipErr, io.EOF) {
+			return stages, fmt.Errorf("读取 %s 的 stage %d 分隔符失败: %w", path, i+1, skipErr)
+		}
 	}
-	return base, ours, theirs, nil
+	return stages, nil
 }
 
 // conflictStage 读取 index 中某个 stage 的内容；stage 不存在时返回 nil。

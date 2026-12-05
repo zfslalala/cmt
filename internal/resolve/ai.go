@@ -200,6 +200,10 @@ func ResolveAll(ctx context.Context, client *llm.Client, files []*FileState, cfg
 	return parseResolutions(text2)
 }
 
+// maxFullFileLines 是"整份三方内容"送模型的行数上限（三份合计）。
+// 超过就只送冲突块，避免超长文件把单次请求推到几十万 token。
+const maxFullFileLines = 6000
+
 func buildPayload(files []*FileState, fullFiles bool) []aiFile {
 	var out []aiFile
 	for fi, f := range files {
@@ -219,8 +223,9 @@ func buildPayload(files []*FileState, fullFiles bool) []aiFile {
 			continue
 		}
 		entry := aiFile{Path: f.Path, Language: f.Lang, Conflicts: conflicts}
-		if fullFiles {
+		if fullFiles && len(f.Base)+len(f.Ours)+len(f.Theirs) <= maxFullFileLines {
 			// 整份三方内容：模型能看到 import、类型、函数签名和同文件其它改动。
+			// 超长文件只带冲突块，否则一次请求可能是几十万 token。
 			entry.FileBase = f.Base
 			entry.FileOurs = f.Ours
 			entry.FileTheirs = f.Theirs

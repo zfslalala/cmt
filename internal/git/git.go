@@ -110,6 +110,21 @@ func runGit(args ...string) (string, error) {
 	return runGitInDir("", args...)
 }
 
+// runGitInDirInput 与 runGitInDir 相同，但把 input 写进子进程的标准输入。
+// 用于 cat-file --batch 这类一次读取多个对象的命令。
+func runGitInDirInput(dir, input string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Stdin = strings.NewReader(input)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("git %s 失败: %w, output: %s", strings.Join(args, " "), err, string(output))
+	}
+	return string(output), nil
+}
+
 func runGitInDir(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	if dir != "" {
@@ -122,4 +137,58 @@ func runGitInDir(dir string, args ...string) (string, error) {
 	}
 
 	return string(output), nil
+}
+
+// Version 返回 git 的版本号字符串（如 "2.45.2"），不需要位于仓库内。
+func Version(dir string) (string, error) {
+	out, err := runGitInDir(dir, "version")
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(out)
+	for _, f := range fields {
+		if f[0] >= '0' && f[0] <= '9' {
+			return f, nil
+		}
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// PathStatus 描述某个路径相对仓库的状态：是否被跟踪、是否被忽略。
+type PathStatus struct {
+	Tracked bool
+	Ignored bool
+	Exists  bool
+}
+
+// StatusPath 用 git status --porcelain --ignored 判断单个路径的状态，
+// 用来提醒用户 qg.hjson 是否可能被误提交。
+func StatusPath(dir, path string) (PathStatus, error) {
+	out, err := runGitInDir(dir, "status", "--porcelain", "--ignored=matching", "--", path)
+	if err != nil {
+		return PathStatus{}, err
+	}
+	st := PathStatus{}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "!!") {
+			st.Ignored = true
+			st.Exists = true
+			continue
+		}
+		st.Exists = true
+		if strings.HasPrefix(line, "??") {
+			continue
+		}
+		st.Tracked = true
+	}
+	return st, nil
+}
+
+// IsGitRepoIn 检查指定目录是否位于 Git 工作树内。
+func IsGitRepoIn(dir string) bool {
+	out, err := runGitInDir(dir, "rev-parse", "--is-inside-work-tree")
+	return err == nil && strings.TrimSpace(out) == "true"
 }

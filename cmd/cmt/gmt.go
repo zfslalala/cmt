@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/zfslalala/cmt/internal/build"
+	"github.com/zfslalala/cmt/internal/conflictui"
 	"github.com/zfslalala/cmt/internal/git"
 	"github.com/zfslalala/cmt/internal/projectconfig"
 	"github.com/zfslalala/cmt/internal/prompt"
@@ -28,6 +29,20 @@ func newGMTCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args:          cobra.ExactArgs(1),
+		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+			branches, err := git.LocalBranches("")
+			if err != nil {
+				return nil, cobra.ShellCompDirectiveError
+			}
+			current, _ := git.CurrentBranch()
+			out := make([]string, 0, len(branches))
+			for _, b := range branches {
+				if b != current {
+					out = append(out, b)
+				}
+			}
+			return out, cobra.ShellCompDirectiveNoFileComp
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGMT(cmd, args, opts)
 		},
@@ -63,7 +78,7 @@ func runGMT(cmd *cobra.Command, args []string, opts gmtOptions) error {
 				where = "当前工作树"
 			}
 			fmt.Printf("检测到冲突（%s）：打开界面逐块解决...\n", where)
-			return resolveConflicts(cmd.Context(), cc.Dir, resolveOptions{})
+			return conflictui.Run(cmd.Context(), cc.Dir, conflictui.Options{})
 		},
 	}
 

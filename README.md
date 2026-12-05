@@ -26,6 +26,7 @@ qg
 ├── cmt             AI 生成 commit message（-v / -e / -p）
 ├── gmt <branch>    快速分支同步：合并当前分支到目标分支并推送（冲突自动开界面 / -b 触发构建）
 ├── resolve         已在冲突状态时，打开三栏界面逐块解决（--no-ai / --no-open / --model）
+├── doctor          检查运行环境（git / 配置 / 模型 / 知识库 / 工作树）
 ├── from            查看当前分支来源信息（来源 / 切出时间）
 ├── p <备注>         提交所有修改并推送
 ├── wt <branch>     创建分支和工作树（--from 指定起点 / -i IDEA / -w WorkBuddy / -d DSH Desktop / -q Qoder / -c Codex）
@@ -96,6 +97,30 @@ qg --help
 ```
 
 ## 使用
+### shell 补全（可选，强烈推荐）
+
+qg 自带补全命令，装上后按 `Tab` 可以补命令、参数和**分支名**：
+
+```bash
+# zsh（macOS 默认），写入 fpath 后新开终端生效
+qg completion zsh > "${fpath[1]}/_qg"
+
+# bash
+qg completion bash > /usr/local/etc/bash_completion.d/qg   # 或 source <(qg completion bash)
+
+# fish
+qg completion fish > ~/.config/fish/completions/qg.fish
+```
+
+装好后的效果：
+
+```
+$ qg gm<TAB>            → qg gmt
+$ qg gmt <TAB>          → test  release/1.2        # 本地分支，自动排除当前分支
+$ qg rm <TAB>           → main  test  feat/login   # 本地分支
+$ qg wt --from <TAB>    → main  release/1.0        # origin 上已存在的分支
+```
+
 
 ### 创建工作树（`qg wt`）
 
@@ -238,7 +263,9 @@ qg resolve --no-open  # 不自动打开浏览器，只打印地址
 - 流程：提交当前分支的未提交改动 → 切到目标分支 → `git pull` → `git merge 当前分支` → 有冲突则打开界面 → 解决后 `git commit --no-edit` → `git push origin 目标分支` → 切回原分支。
 - 读取冲突现场的三方内容：`base` 取 `:1:`、`ours` 取 `:2:`、`theirs` 取 `:3:`。
 - **页面先打开**，AI 在后台跑**一次请求**（把所有文件的全部冲突打包，不是逐文件调用）；结果回来只回填"还没被决定"的冲突块，不会覆盖你已经在做的手动选择。
-- 请求里每个文件都带**整份三方内容**（`fileBase`/`fileOurs`/`fileTheirs`），让模型看得到 import、类型和同文件其它改动；**不限制 `max_tokens`、不指定 `reasoning_effort`**，按服务端默认原样调用（单次超时 15 分钟）。若输出被截断导致 JSON 解析失败，会自动用一次 32000 的输出预算重试。
+- 请求里每个文件都带**整份三方内容**（`fileBase`/`fileOurs`/`fileTheirs`），让模型看得到 import、类型和同文件其它改动；三份内容合计超过 **6000 行**时只带冲突块，避免单次请求过大。**不限制 `max_tokens`、不指定 `reasoning_effort`**，按服务端默认原样调用（单次超时 15 分钟）。若输出被截断导致 JSON 解析失败，会自动用一次 32000 的输出预算重试。
+- 三方合并上限 **10000 行**（diff 用 Hirschberg 线性空间，内存 O(n+m)；实测 2000 行约 31ms、5000 行约 196ms、10000 行约 890ms）。超过 10000 行的文件不走三栏合并，交给人工。
+- 界面里对超大文件做了保护：超过 **3000 行**时不展开全文（保持折叠视图，冲突块照常显示），逐行对齐与 tooltip 测量也会跳过大文件——这两处在旧实现里会让 5000 行的冲突页面卡死。
 - 模型弃权或输出含冲突标记的块会保持未解决，必须人工选边；失败时界面照常可用，可点「重新合并未决冲突」重试。
 - 界面资源在 `internal/resolve/ui/`（`index.html` + `app.css` + 6 个 ES 模块），用 `go:embed` 打进二进制，**改完需要重新 `make build` 或 `make install`**；改完可跑 `make check-ui` 校验语法、导入导出、循环依赖与内联事件。
 - 起一个只监听 `127.0.0.1` 的本地服务，页面用一次性 token 鉴权，浏览器里三栏展示：左 ours / 中 合并结果（可编辑）/ 右 theirs；中缝箭头只出现在冲突块上。
@@ -545,6 +572,33 @@ internal/proc/           跨平台进程组管理（超时终止子进程树）
 pkg/config/              大模型配置值与默认值
 dsh-plugin/              qg-dsh-open：DSH Desktop 工作区桥接插件（Host + Client）
 ```
+
+### 环境自检（`qg doctor`）
+
+怀疑环境有问题时先跑它，只读不改任何状态：
+
+```bash
+qg doctor                 # 全量检查（含一次模型连通性请求）
+qg doctor --no-network    # 离线：跳过模型请求
+qg doctor --dir ../repo   # 检查指定目录
+```
+
+输出示例：
+
+```
+✓ git：2.49.0
+✓ 仓库：/Users/z/project（分支 main）
+✓ qg.hjson：已配置 cmt.apiKey（不显示） · https://api.example.com/v1 · 模型 xxx
+✓ 模型连通性：https://api.example.com/v1/models · 868ms
+⚠ 知识库：项目 demo · 1/3 个工作树已挂载
+    → 2 个工作树目录已丢失（git worktree prune 清理）
+⚠ 工作树：2/3 个路径已丢失
+    → 执行 git worktree prune 清理遗留记录
+
+4 项通过，2 项警告，0 项失败
+```
+
+检查项：git 版本（建议 ≥2.20）、是否在仓库内、`qg.hjson` 是否存在/是否被 git 忽略（未忽略会警告密钥可能被提交）/是否配置 apiKey、模型服务连通性、知识库挂载状态、残留工作树。有 `✗` 项时退出码为 1。
 
 ## 常见问题
 

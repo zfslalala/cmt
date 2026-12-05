@@ -38,7 +38,12 @@ type Entry struct {
 // Load 读取 qg.hjson；两处候选文件都不存在时返回 (nil, nil)。
 // 查找顺序：当前工作树根目录 → 知识库中该项目基座。
 func Load() (*Config, error) {
-	path, err := configPath()
+	return LoadIn("")
+}
+
+// LoadIn 与 Load 相同，但从指定目录定位仓库（空表示当前目录）。
+func LoadIn(dir string) (*Config, error) {
+	path, err := configPathIn(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +67,11 @@ func Load() (*Config, error) {
 }
 
 func configPath() (string, error) {
-	root, err := git.RepoRoot()
+	return configPathIn("")
+}
+
+func configPathIn(dir string) (string, error) {
+	root, err := git.RepoRootIn(dir)
 	if err != nil {
 		return "", fmt.Errorf("定位仓库根失败: %w", err)
 	}

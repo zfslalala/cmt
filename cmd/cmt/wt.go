@@ -46,6 +46,13 @@ func newWTCommand() *cobra.Command {
 	cmd.Flags().BoolVarP(&opts.openQoder, "qoder", "q", false, "创建后在 Qoder 中打开工作树并创建工作区")
 	cmd.Flags().BoolVarP(&opts.openCodex, "codex", "c", false, "创建后在 Codex Desktop 中打开工作树")
 	cmd.Flags().StringVar(&opts.from, "from", "", "origin 上已存在的起点分支（如 release 或 origin/release；不存在时报错）")
+	_ = cmd.RegisterFlagCompletionFunc("from", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		branches, err := git.RemoteBranches("", "origin")
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveError
+		}
+		return branches, cobra.ShellCompDirectiveNoFileComp
+	})
 	cmd.Flags().StringVarP(&opts.note, "note", "n", "", "本需求一句话说明，写进工作树的 AGENTS.local.md")
 	return cmd
 }

@@ -8,9 +8,11 @@ import (
 	"github.com/zfslalala/cmt/internal/git"
 )
 
-// maxMergeLines 是三方合并的行数上限：diff 用的是 O(n*m) 内存的 LCS，
-// 几千行就会吃掉几十 MB，超过这个规模直接交给人工。
-const maxMergeLines = 2000
+// maxMergeLines 是三方合并的行数上限。
+// diff 已改成 Hirschberg 线性空间（内存 O(n+m)），限制主要来自时间：
+// 实测 2000 行约 31ms、5000 行约 196ms、10000 行约 890ms（两侧各算一次）。
+// 再大就交给人工，避免打开界面时卡住。
+const maxMergeLines = 10000
 
 // Build 读取 dir 中的冲突现场，构造可直接交给界面的会话。
 //

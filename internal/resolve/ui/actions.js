@@ -143,7 +143,18 @@ export function bulk(how) {
   render();
 }
 
+// 超过这个行数不再展开全文：整篇渲染 + 布局会让主线程阻塞很久。
+const maxExpandRows = 3000;
+
 export function toggleFold() {
+  if (state.foldContext) {
+    const f = currentFile();
+    const rows = f ? Math.max(f.ours.length, f.theirs.length, f.base.length) : 0;
+    if (rows > maxExpandRows) {
+      toast(`文件较大（${rows} 行），保持折叠视图；冲突块仍完整显示`);
+      return;
+    }
+  }
   state.foldContext = !state.foldContext;
   render();
   // 折叠/展开后原来的锚点可能消失，直接把当前差异块留在视口中间
