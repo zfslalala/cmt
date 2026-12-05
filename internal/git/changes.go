@@ -142,6 +142,25 @@ func getStagedDiff() (string, error) {
 	return text, nil
 }
 
+// WorkingTreeStatusLines 返回 `git status --short` 的非空行，用于向用户展示
+// 当前工作区还有哪些未提交的变更。仅供展示，不做结构化解析。
+func WorkingTreeStatusLines() ([]string, error) {
+	output, err := runGit("status", "--short")
+	if err != nil {
+		return nil, err
+	}
+
+	lines := make([]string, 0, 8)
+	for _, raw := range strings.Split(output, "\n") {
+		line := strings.TrimRight(raw, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return lines, nil
+}
+
 // GetStatusSymbol 获取状态符号
 func GetStatusSymbol(status string) string {
 	symbols := map[string]string{

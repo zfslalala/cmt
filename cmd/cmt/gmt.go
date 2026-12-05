@@ -2,12 +2,14 @@ package cmt
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/zfslalala/cmt/internal/build"
 	"github.com/zfslalala/cmt/internal/git"
 	"github.com/zfslalala/cmt/internal/projectconfig"
+	"github.com/zfslalala/cmt/internal/prompt"
 )
 
 type gmtOptions struct {
@@ -19,7 +21,7 @@ func newGMTCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "gmt <target-branch>",
 		Short:         "将当前分支同步到目标分支",
-		Long:          "将目标分支同步到远程最新，再把当前分支合并进去，推送目标分支后回到当前分支。",
+		Long:          "将目标分支同步到远程最新，再把当前分支合并进去，推送目标分支后回到当前分支。\n当前分支有未提交变更时会提示输入提交内容，先完成提交并推送当前分支再合并。",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args:          cobra.ExactArgs(1),
@@ -42,6 +44,12 @@ func runGMT(args []string, opts gmtOptions) error {
 		return fmt.Errorf("获取当前分支失败: %w", err)
 	}
 
+	// 合并前先处理当前分支的未提交变更：提示输入提交内容，提交并推送，
+	// 让合并进目标分支的是本地最新代码。取消或失败时不动合并现场。
+	if err := commitLocalChangesIfAny(currentBranch, os.Stdin); err != nil {
+		return err
+	}
+
 	fmt.Printf("正在将当前分支 %s 合并到 %s 并推送...\n", currentBranch, targetBranch)
 	if err := git.SyncBranchFromCurrent(targetBranch); err != nil {
 		return err
@@ -52,6 +60,55 @@ func runGMT(args []string, opts gmtOptions) error {
 	if opts.build {
 		triggerBuilds(targetBranch)
 	}
+	return nil
+}
+
+// commitLocalChangesIfAny 检查当前工作区是否有未提交变更。
+// 有变更时列出变更文件并提示用户输入提交内容（空行结束），随后依次暂存、
+// 提交、推送当前分支；输入为空视为放弃本次合并。工作区干净时直接返回 nil。
+func commitLocalChangesIfAny(branch string, in io.Reader) error {
+	hasChanges, err := git.HasUncommittedChanges()
+	if err != nil {
+		return fmt.Errorf("检查工作区变更失败: %w", err)
+	}
+	if !hasChanges {
+		return nil
+	}
+
+	fmt.Printf("检测到当前分支 %s 有未提交的本地变更：\n", branch)
+	if lines, statusErr := git.WorkingTreeStatusLines(); statusErr != nil {
+		fmt.Fprintf(os.Stderr, "⚠ 获取变更列表失败: %v\n", statusErr)
+	} else {
+		for _, line := range lines {
+			fmt.Printf("  %s\n", line)
+		}
+	}
+
+	fmt.Println("请输入提交内容（空行结束；直接回车放弃本次合并）:")
+	message, err := prompt.ReadMultiline(in)
+	if err != nil {
+		return fmt.Errorf("读取提交内容失败: %w", err)
+	}
+	if message == "" {
+		return fmt.Errorf("未输入提交内容，已取消合并；本地变更未提交，可用 git commit 手动处理")
+	}
+
+	fmt.Println("正在暂存所有变更...")
+	if err := git.AddAll(); err != nil {
+		return fmt.Errorf("暂存失败: %w", err)
+	}
+
+	fmt.Println("正在提交本地仓库...")
+	if err := git.Commit(message); err != nil {
+		return fmt.Errorf("提交失败: %w", err)
+	}
+
+	fmt.Printf("正在推送当前分支 %s...\n", branch)
+	if err := git.Push(); err != nil {
+		return fmt.Errorf("推送当前分支 %s 失败: %w", branch, err)
+	}
+
+	fmt.Println("提交并推送完成，开始合并...")
 	return nil
 }
 

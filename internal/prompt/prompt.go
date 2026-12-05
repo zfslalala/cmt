@@ -1,7 +1,10 @@
+// Package prompt 提供 commit message 的提示词构造，以及终端多行输入。
 package prompt
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/zfslalala/cmt/internal/git"
@@ -82,4 +85,22 @@ func BuildUserPrompt(changes *git.StagedChanges, verbose bool) string {
 	sb.WriteString(fmt.Sprintf("\n## 输出要求\n请生成%s模式的 commit message。", mode))
 
 	return sb.String()
+}
+
+// ReadMultiline 从 r 读取多行输入，空行或 EOF 结束。
+// 返回去掉每行首尾空白后拼接的内容；未输入任何内容时返回空串。
+func ReadMultiline(r io.Reader) (string, error) {
+	scanner := bufio.NewScanner(r)
+	var lines []string
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			break
+		}
+		lines = append(lines, line)
+	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
+	return strings.Join(lines, "\n"), nil
 }

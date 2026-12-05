@@ -1,12 +1,9 @@
 package cmt
 
 import (
-	"bufio"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/zfslalala/cmt/internal/git"
@@ -92,7 +89,7 @@ func runCMT(cmd *cobra.Command, opts cmtOptions) error {
 	fmt.Println(message)
 	if opts.edit {
 		fmt.Println("\n请确认或修改 commit message（直接回车使用上述内容；输入新内容后以空行结束）:")
-		editedMessage, err := readMultiline(os.Stdin)
+		editedMessage, err := prompt.ReadMultiline(os.Stdin)
 		if err != nil {
 			return fmt.Errorf("读取编辑后的 commit message 失败: %w", err)
 		}
@@ -133,22 +130,4 @@ func loadLLMConfig() (*config.Config, error) {
 		return nil, fmt.Errorf("qg.hjson 未配置 cmt.apiKey，请在仓库根（或知识库项目基座）的 qg.hjson 中填写")
 	}
 	return &cfg, nil
-}
-
-// readMultiline 从 r 读取多行输入，空行或 EOF 结束。
-// 返回去掉首尾空白的拼接内容；未输入任何内容时返回空串。
-func readMultiline(r io.Reader) (string, error) {
-	scanner := bufio.NewScanner(r)
-	var lines []string
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			break
-		}
-		lines = append(lines, line)
-	}
-	if err := scanner.Err(); err != nil {
-		return "", err
-	}
-	return strings.Join(lines, "\n"), nil
 }
