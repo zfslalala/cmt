@@ -77,6 +77,9 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 	fmt.Printf("发现 %d 个冲突文件、%d 处冲突\n", len(session.Files), session.ConflictCount())
 
 	client, aiCfg := newResolveClient(opts)
+	if client == nil {
+		fmt.Println("未配置模型（qg.hjson 缺失或没有 apiKey）：不调用 AI，请在界面里手动选边。")
+	}
 
 	// 一构建完冲突现场就开始跑模型：服务启动、打开浏览器都与这次请求并行，
 	// 页面打开时模型往往已经在跑（而不是等页面就绪后才开始）。

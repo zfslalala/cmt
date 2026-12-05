@@ -13,16 +13,18 @@ import (
 )
 
 type gmtOptions struct {
-	build   bool
-	resolve bool
+	build bool
 }
 
 func newGMTCommand() *cobra.Command {
 	opts := gmtOptions{}
 	cmd := &cobra.Command{
-		Use:           "gmt <target-branch>",
-		Short:         "将当前分支同步到目标分支",
-		Long:          "将目标分支同步到远程最新，再把当前分支合并进去，推送目标分支后回到当前分支。\n当前分支有未提交变更时会提示输入提交内容，先完成提交并推送当前分支再合并。",
+		Use:   "gmt <target-branch>",
+		Short: "将当前分支同步到目标分支",
+		Long: "将目标分支同步到远程最新，再把当前分支合并进去，推送目标分支后回到当前分支。\n" +
+			"当前分支有未提交变更时会提示输入提交内容，先完成提交并推送当前分支再合并。\n" +
+			"合并产生冲突时自动打开三栏界面逐块解决；解决后自动提交合并、推送目标分支并切回当前分支。\n" +
+			"没有配置模型（qg.hjson 缺失或没有 apiKey）时不调用 AI，界面里手动选边即可。",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args:          cobra.ExactArgs(1),
@@ -31,7 +33,6 @@ func newGMTCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&opts.build, "build", "b", false, "推送成功后触发构建（读取仓库根 qg.hjson）")
-	cmd.Flags().BoolVarP(&opts.resolve, "resolve", "r", false, "冲突时打开浏览器逐块解决（页面先开、AI 后台回填）；解决后自动提交合并并推送。不加则冲突回滚并提示手动处理")
 	return cmd
 }
 
@@ -54,16 +55,16 @@ func runGMT(cmd *cobra.Command, args []string, opts gmtOptions) error {
 
 	fmt.Printf("正在将当前分支 %s 合并到 %s 并推送...\n", currentBranch, targetBranch)
 
-	syncOpts := git.SyncOptions{}
-	if opts.resolve {
-		syncOpts.OnConflict = func(cc git.ConflictContext) error {
+	// 冲突一律进三栏界面：能调模型就由 AI 先给结果，没配置模型就纯手动。
+	syncOpts := git.SyncOptions{
+		OnConflict: func(cc git.ConflictContext) error {
 			where := cc.Dir
 			if where == "" {
 				where = "当前工作树"
 			}
 			fmt.Printf("检测到冲突（%s）：打开界面逐块解决...\n", where)
 			return resolveConflicts(cmd.Context(), cc.Dir, resolveOptions{})
-		}
+		},
 	}
 
 	if err := git.SyncBranchFromCurrentWith(targetBranch, syncOpts); err != nil {
