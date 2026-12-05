@@ -97,7 +97,13 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 		session.SetAIState("running")
 		go func() {
 			started := time.Now()
-			results, aiErr := resolve.ResolveAll(context.Background(), client, session.Files, aiCfg)
+			var results map[string][]string
+			var aiErr error
+			if os.Getenv("QG_AI_PARALLEL") == "1" {
+				results, aiErr = resolve.ResolveAllParallel(context.Background(), client, session.Files, aiCfg, 3)
+			} else {
+				results, aiErr = resolve.ResolveAll(context.Background(), client, session.Files, aiCfg)
+			}
 			if aiErr != nil {
 				session.SetAIFailed(aiErr.Error())
 				fmt.Fprintf(os.Stderr, "⚠ 后台 AI 合并失败：%v\n  可以在界面上手动选边，或点「重新合并未决冲突」重试。\n", aiErr)
@@ -130,7 +136,8 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 
 // newResolveClient 从 qg.hjson 的 cmt 段构造客户端；未配置密钥时返回 nil。
 func newResolveClient(opts resolveOptions) (*llm.Client, resolve.AIConfig) {
-	cfg := resolve.AIConfig{ReasoningEffort: "minimal", MaxTokens: 8000}
+	// 原样调用：不限制 max_tokens、不指定 reasoning_effort，优先保证合并质量。
+	cfg := resolve.AIConfig{FullFiles: true}
 	projectCfg, err := projectconfig.Load()
 	if err != nil || projectCfg == nil {
 		return nil, cfg

@@ -48,7 +48,7 @@ type ChatRequest struct {
 	Model           string    `json:"model"`
 	Messages        []Message `json:"messages"`
 	Temperature     float64   `json:"temperature"`
-	MaxTokens       int       `json:"max_tokens"`
+	MaxTokens       int       `json:"max_tokens,omitempty"`
 	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
 }
 
@@ -71,7 +71,9 @@ func NewClient(cfg *config.Config) *Client {
 	return &Client{
 		config: cfg,
 		client: &http.Client{
-			Timeout: 120 * time.Second,
+			// 合并冲突可能是一次很大的请求（整文件 + 推理），给足时间；
+			// 真正的上限由调用方的 context 控制。
+			Timeout: 15 * time.Minute,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				// 不跟随重定向，避免把 API Key 转发给未配置的目标地址。
 				return http.ErrUseLastResponse
@@ -165,6 +167,9 @@ func (c *Client) openaiChatURL() string {
 
 // chatAnthropic 调用 Anthropic API
 func (c *Client) chatAnthropic(ctx context.Context, systemPrompt, userPrompt string, maxTokens int) (string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 32000
+	}
 	req := AnthropicRequest{
 		Model:     c.config.Model,
 		MaxTokens: maxTokens,
