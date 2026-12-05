@@ -1,0 +1,166 @@
+package git
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// ConflictFile 描述一个合并冲突文件。
+//
+// Binary 为 true 表示内容不是可处理的文本（含 NUL 字节），
+// 这类文件不送模型、也不在界面上做三栏合并，交给人工。
+type ConflictFile struct {
+	Path   string
+	Binary bool
+	// Reason 非空表示该冲突不适合自动处理（二进制、增删冲突等），直接给人工。
+	Reason string
+	// Manual 为 true 表示只能人工处理：不送模型，界面上只做整文件选择。
+	Manual bool
+}
+
+// ConflictedFiles 返回 dir 所在工作树中处于冲突状态（stage 未合并）的文件。
+// dir 为空表示当前目录；结果按路径排序，便于稳定输出。
+func ConflictedFiles(dir string) ([]ConflictFile, error) {
+	output, err := runGitInDir(dir, "diff", "--name-only", "--diff-filter=U", "-z")
+	if err != nil {
+		return nil, fmt.Errorf("列出冲突文件失败: %w", err)
+	}
+
+	var files []ConflictFile
+	for _, path := range strings.Split(output, "\x00") {
+		if path == "" {
+			continue
+		}
+		cf := ConflictFile{Path: path}
+		base, ours, theirs, stageErr := ConflictThreeWay(dir, path)
+		if stageErr != nil {
+			cf.Reason = "读取三方内容失败"
+		} else if looksBinary(base) || looksBinary(ours) || looksBinary(theirs) {
+			cf.Binary = true
+			cf.Reason = "二进制文件"
+		} else if len(ours) == 0 || len(theirs) == 0 {
+			// 一侧被删除：三方合并没有意义，也容易被模型编坏。
+			cf.Reason = "一侧删除了该文件"
+		}
+		cf.Manual = cf.Binary || cf.Reason != ""
+		files = append(files, cf)
+	}
+	return files, nil
+}
+
+func looksBinary(data []byte) bool {
+	return bytes.IndexByte(data, 0) >= 0
+}
+
+// ConflictThreeWay 读取某冲突文件的 base(:1)、ours(:2)、theirs(:3) 三个版本。
+// 某一段不存在（该侧新增或删除）时返回空切片而不是错误。
+func ConflictThreeWay(dir, path string) (base, ours, theirs []byte, err error) {
+	base, err = conflictStage(dir, path, 1)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ours, err = conflictStage(dir, path, 2)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	theirs, err = conflictStage(dir, path, 3)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return base, ours, theirs, nil
+}
+
+// conflictStage 读取 index 中某个 stage 的内容；stage 不存在时返回 nil。
+func conflictStage(dir, path string, stage int) ([]byte, error) {
+	spec := fmt.Sprintf(":%d:%s", stage, path)
+	// 先问 git 这个 stage 在不在，避免靠错误文本猜测（一侧删除文件时该 stage 不存在）。
+	if _, err := runGitInDir(dir, "cat-file", "-e", spec); err != nil {
+		return nil, nil
+	}
+	output, err := runGitInDir(dir, "show", spec)
+	if err != nil {
+		return nil, fmt.Errorf("读取 %s 的 stage %d 失败: %w", path, stage, err)
+	}
+	return []byte(output), nil
+}
+
+// MergeHeadBranch 返回正在被合并进来的分支名；取不到时返回 MERGE_HEAD 的短 SHA。
+func MergeHeadBranch(dir string) (string, error) {
+	if !MergeInProgress(dir) {
+		return "", fmt.Errorf("当前没有进行中的合并")
+	}
+	if out, err := runGitInDir(dir, "name-rev", "--name-only", "--refs=refs/heads/*", "MERGE_HEAD"); err == nil {
+		if name := strings.TrimSpace(out); name != "" && name != "undefined" {
+			return name, nil
+		}
+	}
+	out, err := runGitInDir(dir, "rev-parse", "--short", "MERGE_HEAD")
+	if err != nil {
+		return "", fmt.Errorf("读取 MERGE_HEAD 失败: %w", err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// MergeInProgress 判断 dir 是否处于 merge 进行中（MERGE_HEAD 存在）。
+func MergeInProgress(dir string) bool {
+	_, err := runGitInDir(dir, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	return err == nil
+}
+
+// WriteWorkingFile 把合并结果写回工作区文件（自动创建缺失的父目录）。
+func WriteWorkingFile(dir, path string, content []byte) error {
+	target := path
+	if dir != "" {
+		target = filepath.Join(dir, path)
+	}
+	if parent := filepath.Dir(target); parent != "" {
+		if err := os.MkdirAll(parent, 0o755); err != nil {
+			return fmt.Errorf("创建目录 %s 失败: %w", parent, err)
+		}
+	}
+	if err := os.WriteFile(target, content, 0o644); err != nil {
+		return fmt.Errorf("写入 %s 失败: %w", path, err)
+	}
+	return nil
+}
+
+// StageFile 把单个文件加入暂存区（解决冲突后必须做）。
+func StageFile(dir, path string) error {
+	if _, err := runGitInDir(dir, "add", "--", path); err != nil {
+		return fmt.Errorf("暂存 %s 失败: %w", path, err)
+	}
+	return nil
+}
+
+// CheckoutStage 让工作区里的文件整份采用某一侧（ours/:2: 或 theirs/:3:）。
+// 二进制等无法做三栏合并的冲突只能走这条路。
+func CheckoutStage(dir, path string, ours bool) error {
+	side := "--theirs"
+	if ours {
+		side = "--ours"
+	}
+	if _, err := runGitInDir(dir, "checkout", side, "--", path); err != nil {
+		return fmt.Errorf("采用 %s 版本的 %s 失败: %w", side, path, err)
+	}
+	return nil
+}
+
+// RestoreConflictMarkers 把某个文件还原成带冲突标记的状态，
+// 用于用户拒绝 AI 结果、改回人工处理。
+func RestoreConflictMarkers(dir, path string) error {
+	if _, err := runGitInDir(dir, "checkout", "--conflict=merge", "--", path); err != nil {
+		return fmt.Errorf("还原 %s 的冲突标记失败: %w", path, err)
+	}
+	return nil
+}
+
+// AbortMergeIn 回滚 dir 中尚未完成的合并。
+func AbortMergeIn(dir string) error {
+	if _, err := runGitInDir(dir, "merge", "--abort"); err != nil {
+		return fmt.Errorf("回滚合并失败: %w", err)
+	}
+	return nil
+}

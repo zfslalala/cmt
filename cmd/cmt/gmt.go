@@ -13,7 +13,8 @@ import (
 )
 
 type gmtOptions struct {
-	build bool
+	build   bool
+	resolve bool
 }
 
 func newGMTCommand() *cobra.Command {
@@ -26,14 +27,15 @@ func newGMTCommand() *cobra.Command {
 		SilenceUsage:  true,
 		Args:          cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGMT(args, opts)
+			return runGMT(cmd, args, opts)
 		},
 	}
 	cmd.Flags().BoolVarP(&opts.build, "build", "b", false, "推送成功后触发构建（读取仓库根 qg.hjson）")
+	cmd.Flags().BoolVar(&opts.resolve, "resolve", false, "合并出现冲突时打开浏览器逐块解决（AI 一次请求合并全部冲突），解决后继续推送；不带该参数时冲突仍回滚并提示手动处理")
 	return cmd
 }
 
-func runGMT(args []string, opts gmtOptions) error {
+func runGMT(cmd *cobra.Command, args []string, opts gmtOptions) error {
 	if !git.IsGitRepo() {
 		return fmt.Errorf("当前目录不是 Git 仓库")
 	}
@@ -51,7 +53,20 @@ func runGMT(args []string, opts gmtOptions) error {
 	}
 
 	fmt.Printf("正在将当前分支 %s 合并到 %s 并推送...\n", currentBranch, targetBranch)
-	if err := git.SyncBranchFromCurrent(targetBranch); err != nil {
+
+	syncOpts := git.SyncOptions{}
+	if opts.resolve {
+		syncOpts.OnConflict = func(cc git.ConflictContext) error {
+			where := cc.Dir
+			if where == "" {
+				where = "当前工作树"
+			}
+			fmt.Printf("检测到冲突（%s）：打开界面逐块解决...\n", where)
+			return resolveConflicts(cmd.Context(), cc.Dir, resolveOptions{})
+		}
+	}
+
+	if err := git.SyncBranchFromCurrentWith(targetBranch, syncOpts); err != nil {
 		return err
 	}
 

@@ -151,7 +151,7 @@ func TestRunGMTCommitsPushesThenMerges(t *testing.T) {
 	os.Stdin = stdin
 	t.Cleanup(func() { os.Stdin = oldStdin })
 
-	if err := runGMT([]string{"test"}, gmtOptions{}); err != nil {
+	if err := runGMT(newGMTCommand(), []string{"test"}, gmtOptions{}); err != nil {
 		t.Fatalf("runGMT() error = %v", err)
 	}
 

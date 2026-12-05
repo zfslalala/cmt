@@ -45,10 +45,18 @@ type AnthropicResponse struct {
 
 // OpenAI API 请求格式（兼容其他服务）
 type ChatRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	Temperature float64   `json:"temperature"`
-	MaxTokens   int       `json:"max_tokens"`
+	Model           string    `json:"model"`
+	Messages        []Message `json:"messages"`
+	Temperature     float64   `json:"temperature"`
+	MaxTokens       int       `json:"max_tokens"`
+	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
+}
+
+// Options 覆盖单次调用的采样参数；零值表示沿用 Client 的配置。
+type Options struct {
+	Temperature     *float64
+	MaxTokens       int
+	ReasoningEffort string
 }
 
 type ChatResponse struct {
@@ -77,11 +85,24 @@ func (c *Client) Chat(systemPrompt, userPrompt string) (string, error) {
 }
 
 func (c *Client) ChatContext(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
-	// 判断是否是 Anthropic API
-	if c.isAnthropicAPI() {
-		return c.chatAnthropic(ctx, systemPrompt, userPrompt)
+	return c.ChatWithOptions(ctx, systemPrompt, userPrompt, Options{})
+}
+
+// ChatWithOptions 与 ChatContext 相同，但可覆盖 temperature / max_tokens /
+// reasoning_effort。合并冲突这种要求确定性的场景需要 temperature=0。
+func (c *Client) ChatWithOptions(ctx context.Context, systemPrompt, userPrompt string, opts Options) (string, error) {
+	temperature := c.config.Temperature
+	if opts.Temperature != nil {
+		temperature = *opts.Temperature
 	}
-	return c.chatOpenAI(ctx, systemPrompt, userPrompt)
+	maxTokens := c.config.MaxTokens
+	if opts.MaxTokens > 0 {
+		maxTokens = opts.MaxTokens
+	}
+	if c.isAnthropicAPI() {
+		return c.chatAnthropic(ctx, systemPrompt, userPrompt, maxTokens)
+	}
+	return c.chatOpenAI(ctx, systemPrompt, userPrompt, temperature, maxTokens, opts.ReasoningEffort)
 }
 
 func (c *Client) isAnthropicAPI() bool {
@@ -143,10 +164,10 @@ func (c *Client) openaiChatURL() string {
 }
 
 // chatAnthropic 调用 Anthropic API
-func (c *Client) chatAnthropic(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+func (c *Client) chatAnthropic(ctx context.Context, systemPrompt, userPrompt string, maxTokens int) (string, error) {
 	req := AnthropicRequest{
 		Model:     c.config.Model,
-		MaxTokens: c.config.MaxTokens,
+		MaxTokens: maxTokens,
 		System:    systemPrompt,
 		Messages:  []Message{{Role: "user", Content: userPrompt}},
 	}
@@ -181,15 +202,16 @@ func (c *Client) chatAnthropic(ctx context.Context, systemPrompt, userPrompt str
 }
 
 // chatOpenAI 调用 OpenAI 兼容 API
-func (c *Client) chatOpenAI(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+func (c *Client) chatOpenAI(ctx context.Context, systemPrompt, userPrompt string, temperature float64, maxTokens int, reasoningEffort string) (string, error) {
 	req := ChatRequest{
 		Model: c.config.Model,
 		Messages: []Message{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Temperature: c.config.Temperature,
-		MaxTokens:   c.config.MaxTokens,
+		Temperature:     temperature,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: reasoningEffort,
 	}
 
 	body, err := json.Marshal(req)
@@ -213,7 +235,7 @@ func (c *Client) chatOpenAI(ctx context.Context, systemPrompt, userPrompt string
 	}
 	message := strings.TrimSpace(chatResp.Choices[0].Message.Content)
 	if message == "" {
-		return "", fmt.Errorf("API 返回了空的 commit message")
+		return "", fmt.Errorf("API 返回了空内容（若为推理模型，可能是 max_tokens 耗尽在推理上）")
 	}
 	return message, nil
 }

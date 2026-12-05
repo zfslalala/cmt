@@ -42,9 +42,31 @@ func WorktreePathForBranch(branch string) (string, bool, error) {
 	return "", false, nil
 }
 
+// ConflictContext 描述一次冲突现场，交给调用方决定如何解决。
+type ConflictContext struct {
+	// Dir 是发生冲突的工作树（空表示当前目录）。
+	Dir          string
+	SourceBranch string
+	TargetBranch string
+}
+
+// SyncOptions 控制合并冲突时的行为。
+//
+// OnConflict 为 nil 时保持历史行为：冲突立刻回滚并返回 *MergeConflictError。
+// 非 nil 时保留冲突现场并调用它；返回 nil 表示已解决，随后提交合并并继续推送；
+// 返回错误表示放弃，此时会回滚合并并返回错误。
+type SyncOptions struct {
+	OnConflict func(ConflictContext) error
+}
+
 // SyncBranchFromCurrent 将当前分支合并到目标分支，推送后回到当前分支。
 // 合并冲突时自动回滚失败的 merge，并提示用户手动合并。
-func SyncBranchFromCurrent(targetBranch string) (err error) {
+func SyncBranchFromCurrent(targetBranch string) error {
+	return SyncBranchFromCurrentWith(targetBranch, SyncOptions{})
+}
+
+// SyncBranchFromCurrentWith 与 SyncBranchFromCurrent 相同，可自定义冲突处理。
+func SyncBranchFromCurrentWith(targetBranch string, opts SyncOptions) (err error) {
 	targetBranch = strings.TrimSpace(targetBranch)
 	if targetBranch == "" {
 		return fmt.Errorf("目标分支不能为空")
@@ -71,7 +93,7 @@ func SyncBranchFromCurrent(targetBranch string) (err error) {
 		return err
 	}
 	if targetIsWorktree {
-		return syncInWorktree(targetPath, currentBranch, targetBranch)
+		return syncInWorktreeWith(targetPath, currentBranch, targetBranch, opts)
 	}
 
 	if err := checkoutBranch(targetBranch); err != nil {
@@ -104,11 +126,19 @@ func SyncBranchFromCurrent(targetBranch string) (err error) {
 
 	if err := mergeBranch(currentBranch); err != nil {
 		if hasMergeConflicts("") {
-			_ = abortMerge()
-			restoreSource = false
-			return &MergeConflictError{SourceBranch: currentBranch, TargetBranch: targetBranch, Cause: err}
+			if err := resolveConflictSite(opts, "", currentBranch, targetBranch); err != nil {
+				_ = abortMerge()
+				restoreSource = false
+				return err
+			}
+			if err := commitMerge(""); err != nil {
+				_ = abortMerge()
+				restoreSource = false
+				return fmt.Errorf("冲突已解决，但提交合并失败: %w", err)
+			}
+		} else {
+			return fmt.Errorf("合并 %s 到 %s 失败: %w", currentBranch, targetBranch, err)
 		}
-		return fmt.Errorf("合并 %s 到 %s 失败: %w", currentBranch, targetBranch, err)
 	}
 
 	if err := pushBranch(defaultRemote, targetBranch); err != nil {
@@ -117,7 +147,7 @@ func SyncBranchFromCurrent(targetBranch string) (err error) {
 	return nil
 }
 
-func syncInWorktree(worktreePath, sourceBranch, targetBranch string) error {
+func syncInWorktreeWith(worktreePath, sourceBranch, targetBranch string, opts SyncOptions) error {
 	if err := requireCleanWorktree(worktreePath); err != nil {
 		return fmt.Errorf("目标分支 %s 所在 worktree 不干净: %w，路径: %s", targetBranch, err, worktreePath)
 	}
@@ -138,21 +168,48 @@ func syncInWorktree(worktreePath, sourceBranch, targetBranch string) error {
 
 	if err := mergeBranchInDir(worktreePath, sourceBranch); err != nil {
 		if hasMergeConflicts(worktreePath) {
-			_ = abortMergeInDir(worktreePath)
-			return &MergeConflictError{
-				SourceBranch: sourceBranch,
-				TargetBranch: targetBranch,
-				WorktreePath: worktreePath,
-				Cause:        err,
+			if err := resolveConflictSite(opts, worktreePath, sourceBranch, targetBranch); err != nil {
+				_ = abortMergeInDir(worktreePath)
+				return err
 			}
+			if err := commitMerge(worktreePath); err != nil {
+				_ = abortMergeInDir(worktreePath)
+				return fmt.Errorf("冲突已解决，但提交合并失败: %w", err)
+			}
+		} else {
+			return fmt.Errorf("在 worktree %s 合并 %s 到 %s 失败: %w", worktreePath, sourceBranch, targetBranch, err)
 		}
-		return fmt.Errorf("在 worktree %s 合并 %s 到 %s 失败: %w", worktreePath, sourceBranch, targetBranch, err)
 	}
 
 	if err := pushBranchInDir(worktreePath, defaultRemote, targetBranch); err != nil {
 		return fmt.Errorf("合并已完成，但推送 %s 失败: %w\nworktree %s 的 %s 分支上已有未推送的合并提交，请处理后再手动执行 git push origin %s", targetBranch, err, worktreePath, targetBranch, targetBranch)
 	}
 	return nil
+}
+
+// resolveConflictSite 把冲突现场交给调用方的 OnConflict；未配置钩子时保持历史行为。
+func resolveConflictSite(opts SyncOptions, dir, sourceBranch, targetBranch string) error {
+	if opts.OnConflict == nil {
+		if dir == "" {
+			return &MergeConflictError{SourceBranch: sourceBranch, TargetBranch: targetBranch}
+		}
+		return &MergeConflictError{SourceBranch: sourceBranch, TargetBranch: targetBranch, WorktreePath: dir}
+	}
+	if err := opts.OnConflict(ConflictContext{Dir: dir, SourceBranch: sourceBranch, TargetBranch: targetBranch}); err != nil {
+		return &MergeConflictError{
+			SourceBranch: sourceBranch,
+			TargetBranch: targetBranch,
+			WorktreePath: dir,
+			Cause:        err,
+		}
+	}
+	return nil
+}
+
+// commitMerge 提交冲突已全部解决的合并（沿用 git 生成的 MERGE_MSG）。
+func commitMerge(dir string) error {
+	_, err := runGitInDir(dir, "commit", "--no-edit")
+	return err
 }
 
 func requireCleanWorktree(dir string) error {
