@@ -407,7 +407,7 @@ function toPageFile(f) {
 
 const SESSION = {
   repo: "", ours: "ours", theirs: "theirs", model: "", dirLabel: "",
-  aiApplied: 0, aiConflicts: 0, aiElapsedMs: 0, aiModel: "", aiFailed: ""
+  aiState: "", aiApplied: 0, aiConflicts: 0, aiElapsedMs: 0, aiModel: "", aiFailed: ""
 };
 let OURS_BRANCH = "ours", THEIRS_BRANCH = "theirs";
 
@@ -427,6 +427,7 @@ async function loadState() {
   SESSION.theirs = data.theirsBranch || "theirs";
   SESSION.model = data.model || "";
   SESSION.dirLabel = data.dirLabel || "";
+  SESSION.aiState = data.aiState || "";
   SESSION.aiApplied = data.aiApplied || 0;
   SESSION.aiConflicts = data.aiConflicts || 0;
   SESSION.aiElapsedMs = data.aiElapsedMs || 0;
@@ -523,6 +524,47 @@ async function runAI() {
     AI.running = false;
     render();
   }
+}
+
+let aiPollTimer = null;
+
+/** AI 在后台跑时每秒拉一次状态；结果回来只填"仍待决策"的冲突块 */
+function startAIPoll() {
+  if (aiPollTimer) return;
+  aiPollTimer = setInterval(async () => {
+    let data;
+    try {
+      data = await api("/api/state");
+    } catch (_) {
+      return;
+    }
+    let changed = false;
+    (data.files || []).forEach((sf, fi) => {
+      const lf = state.files[fi];
+      if (!lf) return;
+      Object.entries(sf.resolutions || {}).forEach(([ci, r]) => {
+        const local = lf.resolutions[ci];
+        if (!local) return;
+        if (local.origin === "unresolved" && r && r.origin && r.origin !== "unresolved") {
+          lf.resolutions[ci] = { lines: r.lines || [], origin: r.origin };
+          changed = true;
+        }
+      });
+    });
+    SESSION.aiState = data.aiState || "";
+    SESSION.aiApplied = data.aiApplied || 0;
+    SESSION.aiConflicts = data.aiConflicts || 0;
+    SESSION.aiElapsedMs = data.aiElapsedMs || 0;
+    SESSION.aiModel = data.aiModel || SESSION.model;
+    SESSION.aiFailed = data.aiFailed || "";
+    if (changed) render();
+    renderAIBar();
+    if (SESSION.aiState !== "running") {
+      clearInterval(aiPollTimer);
+      aiPollTimer = null;
+      if (changed) toast(`AI 已合并 ${SESSION.aiApplied} 处冲突，可继续确认`);
+    }
+  }, 1000);
 }
 
 async function checkAIHealth() {
@@ -897,6 +939,12 @@ function renderAIBar() {
       <span style="color:#8b7bb5">· ${esc(r.model)}${r.mode === "mock" ? "（mock）" : ""}</span>
       <button onclick="runAI()" style="margin-left:8px">重新合并未决冲突</button>
     </div>`;
+    return;
+  }
+  if (SESSION.aiState === "running") {
+    slot.innerHTML = `<div class="aibar"><span class="spin"></span>
+      AI 正在后台合并（1 次请求，覆盖全部冲突文件）—— 你可以先看冲突、先手动选边，
+      结果回来只会填还没决定的那些块。</div>`;
     return;
   }
   if (SESSION.aiConflicts > 0 || SESSION.aiFailed) {
@@ -1510,7 +1558,8 @@ initFloatDrag();
 loadState().then(() => {
   const pending = state.files.filter(f => f.status === "pending").length;
   if (!pending) return;
-  if (!SESSION.model) toast("未配置模型：请手动决定每处冲突（点中缝 ⟶ / ⟵）");
+  if (!SESSION.model) { toast("未配置模型：请手动决定每处冲突（点中缝 ⟶ / ⟵）"); return; }
+  if (SESSION.aiState === "running") startAIPoll();
 }).catch(err => {
   document.body.innerHTML = '<div style="padding:40px;font-family:-apple-system,sans-serif">加载冲突现场失败：' + err.message + '</div>';
 });

@@ -61,6 +61,8 @@ type Session struct {
 	Model    string `json:"model"`
 	DirLabel string `json:"dirLabel"`
 
+	// AI 在后台跑的状态：idle / running / done / failed。
+	AIState string `json:"aiState"`
 	// 命令行阶段跑过一次 AI 的结果，页面据此展示（避免页面再跑一遍）。
 	AIApplied   int    `json:"aiApplied"`
 	AIConflicts int    `json:"aiConflicts"`
@@ -94,8 +96,27 @@ func (f *FileState) Unresolved() int {
 	return n
 }
 
+// SetAIState 更新后台 AI 的状态，供界面轮询展示。
+func (s *Session) SetAIState(state string) {
+	s.mu.Lock()
+	s.AIState = state
+	s.mu.Unlock()
+}
+
+// SetAIFailed 记录后台 AI 失败原因。
+func (s *Session) SetAIFailed(reason string) {
+	s.mu.Lock()
+	s.AIState = "failed"
+	s.AIFailed = reason
+	s.mu.Unlock()
+}
+
 // ApplyAI 把模型结果填进对应文件；找不到对应冲突时忽略。
+// 只覆盖仍是 unresolved 的冲突：界面打开期间用户已经做的决定不会被冲掉。
 func (s *Session) ApplyAI(results map[string][]string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	applied := 0
 	for id, lines := range results {
 		parts := strings.SplitN(id, "#", 2)
@@ -108,7 +129,8 @@ func (s *Session) ApplyAI(results map[string][]string) int {
 			continue
 		}
 		f := s.Files[idx]
-		if _, ok := f.Resolutions[ci]; !ok {
+		cur, ok := f.Resolutions[ci]
+		if !ok || cur.Origin != OriginUnresolved {
 			continue
 		}
 		f.Resolutions[ci] = Resolution{Lines: lines, Origin: OriginAI}
@@ -255,6 +277,7 @@ type Snapshot struct {
 	DirLabel string       `json:"dirLabel"`
 	Files    []*FileState `json:"files"`
 
+	AIState     string `json:"aiState"`
 	AIApplied   int    `json:"aiApplied"`
 	AIConflicts int    `json:"aiConflicts"`
 	AIElapsedMs int64  `json:"aiElapsedMs"`
@@ -269,6 +292,7 @@ func (s *Session) Snapshot() Snapshot {
 	clone := Snapshot{
 		Repo: s.Repo, Ours: s.Ours, Theirs: s.Theirs,
 		Model: s.Model, DirLabel: s.DirLabel,
+		AIState:   s.AIState,
 		AIApplied: s.AIApplied, AIConflicts: s.AIConflicts,
 		AIElapsedMs: s.AIElapsedMs, AIModel: s.AIModel, AIFailed: s.AIFailed,
 		Files: make([]*FileState, 0, len(s.Files)),

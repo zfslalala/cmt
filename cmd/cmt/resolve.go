@@ -74,26 +74,6 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 	fmt.Printf("发现 %d 个冲突文件、%d 处冲突\n", len(session.Files), session.ConflictCount())
 
 	client, aiCfg := newResolveClient(opts)
-	if client != nil && !opts.noAI {
-		fmt.Printf("正在用一次请求合并 %d 个文件里的 %d 处冲突（%s）...\n",
-			session.TextFileCount(), session.ConflictCount(), aiCfg.Model)
-		started := time.Now()
-		results, aiErr := resolve.ResolveAll(ctx, client, session.Files, aiCfg)
-		if aiErr != nil {
-			session.AIFailed = aiErr.Error()
-			fmt.Fprintf(os.Stderr, "⚠ AI 合并失败：%v\n  界面仍会打开，你可以手动选边。\n", aiErr)
-		} else {
-			applied := session.ApplyAI(results)
-			session.AIApplied = applied
-			session.AIConflicts = session.ConflictCount()
-			session.AIElapsedMs = time.Since(started).Milliseconds()
-			session.AIModel = aiCfg.Model
-			fmt.Printf("✓ AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
-			if applied < session.ConflictCount() {
-				fmt.Printf("  其中 %d 处 AI 弃权，需要在界面上手动决定\n", session.ConflictCount()-applied)
-			}
-		}
-	}
 
 	srv, err := resolve.NewServer(session, client, aiCfg)
 	if err != nil {
@@ -111,6 +91,27 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 		}
 	}
 	fmt.Println("在浏览器里逐文件确认；全部处理完会自动结束。Ctrl-C 中途退出时，已接受的文件保持已写盘。")
+
+	// 页面先开，用户立刻能看到有哪些冲突；AI 在后台跑，结果回来再回填中间栏。
+	if client != nil && !opts.noAI {
+		session.SetAIState("running")
+		go func() {
+			started := time.Now()
+			results, aiErr := resolve.ResolveAll(context.Background(), client, session.Files, aiCfg)
+			if aiErr != nil {
+				session.SetAIFailed(aiErr.Error())
+				fmt.Fprintf(os.Stderr, "⚠ 后台 AI 合并失败：%v\n  可以在界面上手动选边，或点「重新合并未决冲突」重试。\n", aiErr)
+				return
+			}
+			applied := session.ApplyAI(results)
+			session.AIApplied = applied
+			session.AIConflicts = session.ConflictCount()
+			session.AIElapsedMs = time.Since(started).Milliseconds()
+			session.AIModel = aiCfg.Model
+			session.SetAIState("done")
+			fmt.Printf("✓ 后台 AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
+		}()
+	}
 
 	waitCtx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
