@@ -17,6 +17,7 @@ import (
 	"github.com/zfslalala/cmt/internal/resolve"
 )
 
+// resolveOptions 是冲突界面流程的可选项。
 type resolveOptions struct {
 	noAI   bool
 	noOpen bool
@@ -30,7 +31,9 @@ func newResolveCommand() *cobra.Command {
 		Short: "在浏览器里逐块解决合并冲突",
 		Long: "读取当前合并冲突的三方内容，用一次模型请求给出每处冲突的合并结果，" +
 			"然后在浏览器里逐文件确认：接受就写入并 git add，拒绝就还原冲突标记。\n" +
-			"不会 commit、不会 push，也不会编译或跑测试——剩下的交给用户。",
+			"不会 commit、不会 push，也不会编译或跑测试——剩下的交给用户。\n" +
+			"适用于手动 git merge / git pull / rebase 之后的冲突现场；" +
+			"由 qg 自己发起的同步用 qg gmt <目标分支> -r 即可。",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args:          cobra.NoArgs,
@@ -62,7 +65,7 @@ func runResolve(cmd *cobra.Command, opts resolveOptions) error {
 	return nil
 }
 
-// resolveConflicts 是"打开界面逐文件确认"的完整流程，供 qg resolve 与 qg gmt --resolve 复用。
+// resolveConflicts 是"打开界面逐文件确认"的完整流程，供 qg resolve 与 qg gmt -r 复用。
 //
 // dir 为空表示当前目录；返回错误表示有文件未接受（或界面/模型不可用），
 // 此时已接受的文件保持已写盘、已暂存的状态，不会回滚。
@@ -75,24 +78,8 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 
 	client, aiCfg := newResolveClient(opts)
 
-	srv, err := resolve.NewServer(session, client, aiCfg)
-	if err != nil {
-		return err
-	}
-	defer srv.Close()
-	srv.Start()
-	session.Model = aiCfg.Model
-
-	url := srv.URL()
-	fmt.Printf("界面地址：%s\n", url)
-	if !opts.noOpen {
-		if err := browser.Open(url); err != nil {
-			fmt.Fprintf(os.Stderr, "⚠ %v\n", err)
-		}
-	}
-	fmt.Println("在浏览器里逐文件确认；全部处理完会自动结束。Ctrl-C 中途退出时，已接受的文件保持已写盘。")
-
-	// 页面先开，用户立刻能看到有哪些冲突；AI 在后台跑，结果回来再回填中间栏。
+	// 一构建完冲突现场就开始跑模型：服务启动、打开浏览器都与这次请求并行，
+	// 页面打开时模型往往已经在跑（而不是等页面就绪后才开始）。
 	if client != nil && !opts.noAI {
 		session.SetAIState("running")
 		go func() {
@@ -114,6 +101,23 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 			fmt.Printf("✓ 后台 AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
 		}()
 	}
+
+	srv, err := resolve.NewServer(session, client, aiCfg)
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+	srv.Start()
+	session.Model = aiCfg.Model
+
+	url := srv.URL()
+	fmt.Printf("界面地址：%s\n", url)
+	if !opts.noOpen {
+		if err := browser.Open(url); err != nil {
+			fmt.Fprintf(os.Stderr, "⚠ %v\n", err)
+		}
+	}
+	fmt.Println("在浏览器里逐文件确认；全部处理完会自动结束。Ctrl-C 中途退出时，已接受的文件保持已写盘。")
 
 	waitCtx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()

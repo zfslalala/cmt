@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // ConflictFile 描述一个合并冲突文件。
@@ -33,27 +34,54 @@ func ConflictedFiles(dir string) ([]ConflictFile, error) {
 		return nil, fmt.Errorf("列出冲突文件失败: %w", err)
 	}
 
-	var files []ConflictFile
+	var paths []string
 	for _, path := range strings.Split(output, "\x00") {
-		if path == "" {
-			continue
+		if path != "" {
+			paths = append(paths, path)
 		}
-		cf := ConflictFile{Path: path}
-		base, ours, theirs, stageErr := ConflictThreeWay(dir, path)
-		if stageErr != nil {
-			cf.Reason = "读取三方内容失败"
-		} else if looksBinary(base) || looksBinary(ours) || looksBinary(theirs) {
-			cf.Binary = true
-			cf.Reason = "二进制文件"
-		} else if len(ours) == 0 || len(theirs) == 0 {
-			// 一侧被删除：三方合并没有意义，也容易被模型编坏。
-			cf.Reason = "一侧删除了该文件"
+	}
+
+	// 每个文件要跑三次 git（:1:/:2:/:3:），文件多时串行会很慢。
+	// 并发读取但保持原顺序，让界面和后台 AI 都能更早开始。
+	files := make([]ConflictFile, len(paths))
+	errs := make([]error, len(paths))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, path := range paths {
+		i, path := i, path
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			files[i], errs[i] = readConflictFile(dir, path)
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
 		}
-		cf.Manual = cf.Binary || cf.Reason != ""
-		cf.BaseContent, cf.OursContent, cf.TheirsContent = base, ours, theirs
-		files = append(files, cf)
 	}
 	return files, nil
+}
+
+// readConflictFile 读取单个冲突文件的三方内容并判定处理方式。
+func readConflictFile(dir, path string) (ConflictFile, error) {
+	cf := ConflictFile{Path: path}
+	base, ours, theirs, stageErr := ConflictThreeWay(dir, path)
+	if stageErr != nil {
+		cf.Reason = "读取三方内容失败"
+	} else if looksBinary(base) || looksBinary(ours) || looksBinary(theirs) {
+		cf.Binary = true
+		cf.Reason = "二进制文件"
+	} else if len(ours) == 0 || len(theirs) == 0 {
+		// 一侧被删除：三方合并没有意义，也容易被模型编坏。
+		cf.Reason = "一侧删除了该文件"
+	}
+	cf.Manual = cf.Binary || cf.Reason != ""
+	cf.BaseContent, cf.OursContent, cf.TheirsContent = base, ours, theirs
+	return cf, nil
 }
 
 func looksBinary(data []byte) bool {
