@@ -61,6 +61,13 @@ type Session struct {
 	Model    string `json:"model"`
 	DirLabel string `json:"dirLabel"`
 
+	// 命令行阶段跑过一次 AI 的结果，页面据此展示（避免页面再跑一遍）。
+	AIApplied   int    `json:"aiApplied"`
+	AIConflicts int    `json:"aiConflicts"`
+	AIElapsedMs int64  `json:"aiElapsedMs"`
+	AIModel     string `json:"aiModel"`
+	AIFailed    string `json:"aiFailed,omitempty"`
+
 	mu      sync.Mutex
 	decided chan struct{}
 	once    sync.Once
@@ -247,6 +254,12 @@ type Snapshot struct {
 	Model    string       `json:"model"`
 	DirLabel string       `json:"dirLabel"`
 	Files    []*FileState `json:"files"`
+
+	AIApplied   int    `json:"aiApplied"`
+	AIConflicts int    `json:"aiConflicts"`
+	AIElapsedMs int64  `json:"aiElapsedMs"`
+	AIModel     string `json:"aiModel"`
+	AIFailed    string `json:"aiFailed,omitempty"`
 }
 
 // Snapshot 返回可安全序列化的会话副本（界面读取用）。
@@ -256,6 +269,8 @@ func (s *Session) Snapshot() Snapshot {
 	clone := Snapshot{
 		Repo: s.Repo, Ours: s.Ours, Theirs: s.Theirs,
 		Model: s.Model, DirLabel: s.DirLabel,
+		AIApplied: s.AIApplied, AIConflicts: s.AIConflicts,
+		AIElapsedMs: s.AIElapsedMs, AIModel: s.AIModel, AIFailed: s.AIFailed,
 		Files: make([]*FileState, 0, len(s.Files)),
 	}
 	for _, f := range s.Files {

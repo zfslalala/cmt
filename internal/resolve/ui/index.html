@@ -405,7 +405,10 @@ function toPageFile(f) {
   };
 }
 
-const SESSION = { repo: "", ours: "ours", theirs: "theirs", model: "", dirLabel: "" };
+const SESSION = {
+  repo: "", ours: "ours", theirs: "theirs", model: "", dirLabel: "",
+  aiApplied: 0, aiConflicts: 0, aiElapsedMs: 0, aiModel: "", aiFailed: ""
+};
 let OURS_BRANCH = "ours", THEIRS_BRANCH = "theirs";
 
 async function api(path, options) {
@@ -424,6 +427,11 @@ async function loadState() {
   SESSION.theirs = data.theirsBranch || "theirs";
   SESSION.model = data.model || "";
   SESSION.dirLabel = data.dirLabel || "";
+  SESSION.aiApplied = data.aiApplied || 0;
+  SESSION.aiConflicts = data.aiConflicts || 0;
+  SESSION.aiElapsedMs = data.aiElapsedMs || 0;
+  SESSION.aiModel = data.aiModel || "";
+  SESSION.aiFailed = data.aiFailed || "";
   const to = document.getElementById("tagOurs"), tt = document.getElementById("tagTheirs");
   if (to) to.textContent = "ours · " + SESSION.ours;
   if (tt) tt.textContent = "theirs · " + SESSION.theirs;
@@ -887,6 +895,21 @@ function renderAIBar() {
       <b>AI 已合并</b> ${r.applied} 处冲突${r.abstained ? `（${r.abstained} 处 AI 弃权，需你手动选边）` : ""}
       · 1 次请求 · ${r.files} 个文件 · ${r.conflicts} 处冲突 · ${(r.ms / 1000).toFixed(1)}s
       <span style="color:#8b7bb5">· ${esc(r.model)}${r.mode === "mock" ? "（mock）" : ""}</span>
+      <button onclick="runAI()" style="margin-left:8px">重新合并未决冲突</button>
+    </div>`;
+    return;
+  }
+  if (SESSION.aiConflicts > 0 || SESSION.aiFailed) {
+    if (SESSION.aiFailed) {
+      slot.innerHTML = `<div class="aibar err">AI 合并失败：${esc(SESSION.aiFailed)}
+        <button onclick="runAI()" style="margin-left:8px">重试</button></div>`;
+      return;
+    }
+    const abstained = SESSION.aiConflicts - SESSION.aiApplied;
+    slot.innerHTML = `<div class="aibar">
+      <b>AI 已合并</b> ${SESSION.aiApplied} 处冲突${abstained > 0 ? `（${abstained} 处 AI 弃权，需你手动选边）` : ""}
+      · 1 次请求 · ${SESSION.aiConflicts} 处冲突 · ${(SESSION.aiElapsedMs / 1000).toFixed(1)}s
+      <span style="color:#8b7bb5">· ${esc(SESSION.aiModel || SESSION.model)}</span>
       <button onclick="runAI()" style="margin-left:8px">重新合并未决冲突</button>
     </div>`;
     return;
@@ -1485,8 +1508,9 @@ $("panes").addEventListener("input", e => {
    ===================================================================== */
 initFloatDrag();
 loadState().then(() => {
-  if (SESSION.model) runAI();
-  else toast("未配置模型：请手动决定每处冲突（点中缝 ⟶ / ⟵）");
+  const pending = state.files.filter(f => f.status === "pending").length;
+  if (!pending) return;
+  if (!SESSION.model) toast("未配置模型：请手动决定每处冲突（点中缝 ⟶ / ⟵）");
 }).catch(err => {
   document.body.innerHTML = '<div style="padding:40px;font-family:-apple-system,sans-serif">加载冲突现场失败：' + err.message + '</div>';
 });

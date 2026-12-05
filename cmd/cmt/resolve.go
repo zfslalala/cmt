@@ -80,9 +80,14 @@ func resolveConflicts(ctx context.Context, dir string, opts resolveOptions) erro
 		started := time.Now()
 		results, aiErr := resolve.ResolveAll(ctx, client, session.Files, aiCfg)
 		if aiErr != nil {
+			session.AIFailed = aiErr.Error()
 			fmt.Fprintf(os.Stderr, "⚠ AI 合并失败：%v\n  界面仍会打开，你可以手动选边。\n", aiErr)
 		} else {
 			applied := session.ApplyAI(results)
+			session.AIApplied = applied
+			session.AIConflicts = session.ConflictCount()
+			session.AIElapsedMs = time.Since(started).Milliseconds()
+			session.AIModel = aiCfg.Model
 			fmt.Printf("✓ AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
 			if applied < session.ConflictCount() {
 				fmt.Printf("  其中 %d 处 AI 弃权，需要在界面上手动决定\n", session.ConflictCount()-applied)
