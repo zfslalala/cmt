@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // ConflictFile 描述一个合并冲突文件。
@@ -45,38 +44,23 @@ func ConflictedFiles(dir string) ([]ConflictFile, error) {
 		}
 	}
 
-	// 每个文件要跑三次 git（:1:/:2:/:3:），文件多时串行会很慢。
-	// 并发读取但保持原顺序，让界面和后台 AI 都能更早开始。
-	files := make([]ConflictFile, len(paths))
-	errs := make([]error, len(paths))
-	sem := make(chan struct{}, 4)
-	var wg sync.WaitGroup
-	for i, path := range paths {
-		i, path := i, path
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			files[i], errs[i] = readConflictFile(dir, path)
-		}()
+	// 所有文件的三方内容用一次 git cat-file --batch 取回（整个现场一个进程）。
+	stages, err := conflictStagesBatch(dir, paths)
+	if err != nil {
+		return nil, err
 	}
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
+	files := make([]ConflictFile, len(paths))
+	for i, path := range paths {
+		files[i] = readConflictFile(path, stages[i])
 	}
 	return files, nil
 }
 
-// readConflictFile 读取单个冲突文件的三方内容并判定处理方式。
-func readConflictFile(dir, path string) (ConflictFile, error) {
+// readConflictFile 根据已读取的三方内容判定该冲突的处理方式。
+func readConflictFile(path string, stages [3][]byte) ConflictFile {
 	cf := ConflictFile{Path: path}
-	base, ours, theirs, stageErr := ConflictThreeWay(dir, path)
-	if stageErr != nil {
-		cf.Reason = "读取三方内容失败"
-	} else if looksBinary(base) || looksBinary(ours) || looksBinary(theirs) {
+	base, ours, theirs := stages[0], stages[1], stages[2]
+	if looksBinary(base) || looksBinary(ours) || looksBinary(theirs) {
 		cf.Binary = true
 		cf.Reason = "二进制文件"
 	} else if len(ours) == 0 || len(theirs) == 0 {
@@ -85,7 +69,7 @@ func readConflictFile(dir, path string) (ConflictFile, error) {
 	}
 	cf.Manual = cf.Binary || cf.Reason != ""
 	cf.BaseContent, cf.OursContent, cf.TheirsContent = base, ours, theirs
-	return cf, nil
+	return cf
 }
 
 func looksBinary(data []byte) bool {
@@ -95,53 +79,66 @@ func looksBinary(data []byte) bool {
 // ConflictThreeWay 读取某冲突文件的 base(:1)、ours(:2)、theirs(:3) 三个版本。
 // 某一段不存在（该侧新增或删除）时返回空切片而不是错误。
 func ConflictThreeWay(dir, path string) (base, ours, theirs []byte, err error) {
-	stages, err := conflictStages(dir, path)
+	all, err := conflictStagesBatch(dir, []string{path})
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return stages[0], stages[1], stages[2], nil
+	if len(all) != 1 {
+		return nil, nil, nil, fmt.Errorf("读取 %s 的三方内容失败: 结果数量不符", path)
+	}
+	return all[0][0], all[0][1], all[0][2], nil
 }
 
-// conflictStages 用一次 git cat-file --batch 同时取 :1: :2: :3: 三份内容。
-// 原先每个 stage 要跑两次 git（cat-file -e + show），一个文件 6 次进程；
-// 大仓库里冲突文件一多，进程启动开销就盖过了真正的工作。
-func conflictStages(dir, path string) ([3][]byte, error) {
-	var stages [3][]byte
-	specs := []string{":1:" + path, ":2:" + path, ":3:" + path}
-	out, err := runGitInDirInput(dir, strings.Join(specs, "\n")+"\n", "cat-file", "--batch")
+// conflictStagesBatch 用一次 git cat-file --batch 取回所有冲突文件的
+// :1: :2: :3: 三份内容（按 paths 顺序返回）。
+// 原先每个文件要跑 6 次 git（每 stage 两次），再后来是每文件一次；
+// 现在整个合并现场只起一个进程。
+func conflictStagesBatch(dir string, paths []string) ([][3][]byte, error) {
+	result := make([][3][]byte, len(paths))
+	if len(paths) == 0 {
+		return result, nil
+	}
+
+	var sb strings.Builder
+	for _, path := range paths {
+		for stage := 1; stage <= 3; stage++ {
+			sb.WriteString(fmt.Sprintf(":%d:%s\n", stage, path))
+		}
+	}
+	out, err := runGitInDirInput(dir, sb.String(), "cat-file", "--batch")
 	if err != nil {
-		return stages, err
+		return nil, err
 	}
 
 	reader := bufio.NewReader(strings.NewReader(out))
-	for i := range specs {
-		header, err := reader.ReadString('\n')
-		if err != nil {
-			return stages, fmt.Errorf("读取 %s 的 stage %d 失败: %w", path, i+1, err)
-		}
-		fields := strings.Fields(strings.TrimSpace(header))
-		if len(fields) >= 2 && fields[len(fields)-1] == "missing" {
-			// 该 stage 不存在（典型情况：一侧删除了文件）。
-			continue
-		}
-		if len(fields) < 3 {
-			return stages, fmt.Errorf("解析 %s 的 stage %d 输出失败: %s", path, i+1, strings.TrimSpace(header))
-		}
-		size, convErr := strconv.Atoi(fields[len(fields)-1])
-		if convErr != nil {
-			return stages, fmt.Errorf("解析 %s 的 stage %d 大小失败: %w", path, i+1, convErr)
-		}
-		buf := make([]byte, size)
-		if _, readErr := io.ReadFull(reader, buf); readErr != nil {
-			return stages, fmt.Errorf("读取 %s 的 stage %d 内容失败: %w", path, i+1, readErr)
-		}
-		stages[i] = buf
-		// 内容后面跟一个换行符，消费掉避免影响下一个对象。
-		if _, skipErr := reader.ReadByte(); skipErr != nil && !errors.Is(skipErr, io.EOF) {
-			return stages, fmt.Errorf("读取 %s 的 stage %d 分隔符失败: %w", path, i+1, skipErr)
+	for fi := range paths {
+		for stage := 0; stage < 3; stage++ {
+			header, readErr := reader.ReadString('\n')
+			if readErr != nil {
+				return nil, fmt.Errorf("读取 %s 的 stage %d 失败: %w", paths[fi], stage+1, readErr)
+			}
+			fields := strings.Fields(strings.TrimSpace(header))
+			if len(fields) >= 2 && fields[len(fields)-1] == "missing" {
+				continue
+			}
+			if len(fields) < 3 {
+				return nil, fmt.Errorf("解析 %s 的 stage %d 输出失败: %s", paths[fi], stage+1, strings.TrimSpace(header))
+			}
+			size, convErr := strconv.Atoi(fields[len(fields)-1])
+			if convErr != nil {
+				return nil, fmt.Errorf("解析 %s 的 stage %d 大小失败: %w", paths[fi], stage+1, convErr)
+			}
+			buf := make([]byte, size)
+			if _, readErr := io.ReadFull(reader, buf); readErr != nil {
+				return nil, fmt.Errorf("读取 %s 的 stage %d 内容失败: %w", paths[fi], stage+1, readErr)
+			}
+			result[fi][stage] = buf
+			if _, skipErr := reader.ReadByte(); skipErr != nil && !errors.Is(skipErr, io.EOF) {
+				return nil, fmt.Errorf("读取 %s 的 stage %d 分隔符失败: %w", paths[fi], stage+1, skipErr)
+			}
 		}
 	}
-	return stages, nil
+	return result, nil
 }
 
 // conflictStage 读取 index 中某个 stage 的内容；stage 不存在时返回 nil。

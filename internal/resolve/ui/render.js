@@ -15,26 +15,34 @@ export function focusFirstConflict() {
   if (el) el.scrollIntoView({ block: "center" });
 }
 
-export function renderRegion(f, seg, idx, no) {
+// ===== 虚拟滚动：大段只渲染视口附近的行，用空白撑起总高度 =====
+const ROW_H = 21;             // 与 CSS line-height 一致
+const WINDOW_ROWS = 400;      // 一次渲染的行数
+const WINDOW_THRESHOLD = 800; // 超过这么多行才启用
+const WINDOW_MARGIN = 120;    // 离窗口边缘多少行时重渲染
+
+function shouldWindow(seg, rows) {
+  return !state.wrap && seg.kind === "ctx" && rows > WINDOW_THRESHOLD;
+}
+
+function spacer(rows) {
+  return `<div class="wspacer" style="grid-column:1/-1;height:${rows * ROW_H}px"></div>`;
+}
+
+// 只渲染 [start,end) 这一段的行（不含外层 region 容器与 spacer）。
+export function regionRowsHtml(f, seg, idx, no, start, end) {
   const { oursL, theirsL, resultL, rows } = segRows(f, seg, idx);
   const editable = seg.kind !== "ctx";
-  const cls = regionClass(f, seg);
   const ci = seg.kind === "conflict" ? seg.conflictIndex : null;
-  const clickable = seg.kind !== "ctx" ? `data-act="pick" data-seg="${idx}"` : "";
   const tO = sideType(seg, "ours"), tT = sideType(seg, "theirs");
   const resolved = ci !== null && f.resolutions[ci].origin !== "unresolved";
-  // 冲突未决时统一红色；否则按各自类型着色
   const clsO = ci !== null ? (resolved ? null : "conflict") : tO;
   const clsT = ci !== null ? (resolved ? null : "conflict") : tT;
   const clsR = ci !== null ? (resolved ? "resolved" : "conflict") : (tO || tT);
   const delO = tO === "deleted" ? seg.e - seg.s : 0;
   const delT = tT === "deleted" ? seg.e - seg.s : 0;
-
-  let html = `<div class="region ${cls}${state.activeSeg === idx ? " active" : ""}" data-seg="${idx}" ${ci !== null ? `data-ci="${ci}"` : ""} ${clickable}>`;
-  if (ci !== null) html += `<span class="cf-badge" title="冲突块">!</span>`;
-  html += `<div class="grid">`;
-
-  for (let k = 0; k < rows; k++) {
+  let html = "";
+  for (let k = start; k < end; k++) {
     const o = oursL[k], t = theirsL[k], r = resultL[k];
     const ec = editable ? 'contenteditable="true" spellcheck="false"' : "";
 
@@ -72,8 +80,78 @@ export function renderRegion(f, seg, idx, no) {
          +  `<div class="ln">${t !== undefined ? no.t + k : ""}</div>`
          +  `<div class="cell theirs ${t === undefined ? "pad" : ""} ${clsT || ""}">${tHtml}</div>`;
   }
+  return html;
+}
+
+export function renderRegion(f, seg, idx, no) {
+  const { rows } = segRows(f, seg, idx);
+  const windowed = shouldWindow(seg, rows);
+  const start = 0;
+  const end = windowed ? Math.min(rows, WINDOW_ROWS) : rows;
+  const cls = regionClass(f, seg);
+  const ci = seg.kind === "conflict" ? seg.conflictIndex : null;
+  const clickable = seg.kind !== "ctx" ? `data-act="pick" data-seg="${idx}"` : "";
+
+  let html = `<div class="region ${cls}${state.activeSeg === idx ? " active" : ""}" data-seg="${idx}"`
+    + ` ${ci !== null ? `data-ci="${ci}"` : ""} ${clickable}`
+    + ` data-si="${idx}" data-noo="${no.o}" data-not="${no.t}" data-nor="${no.r}"`
+    + `${windowed ? ` data-window="1" data-row-start="${start}"` : ""}>`;
+  if (ci !== null) html += `<span class="cf-badge" title="冲突块">!</span>`;
+  html += `<div class="grid">`;
+  html += regionRowsHtml(f, seg, idx, no, start, end);
+  if (windowed && end < rows) html += spacer(rows - end);
   html += `</div></div>`;
   return html;
+}
+
+// 滚动时按视口重算窗口。总高度由上下 spacer 保持，所以 scrollTop 不会跳。
+function rebuildWindow(el, f) {
+  const idx = Number(el.dataset.si);
+  const seg = f.segs[idx];
+  if (!seg) return;
+  const { rows } = segRows(f, seg, idx);
+  const no = { o: Number(el.dataset.noo), t: Number(el.dataset.not), r: Number(el.dataset.nor) };
+  const sc = document.querySelector(".scroller");
+  const visible = sc.scrollTop - el.offsetTop;
+  let start = Math.max(0, Math.floor(visible / ROW_H) - WINDOW_MARGIN);
+  start = Math.min(start, Math.max(0, rows - WINDOW_ROWS));
+  const end = Math.min(rows, start + WINDOW_ROWS);
+  el.dataset.rowStart = String(start);
+  el.innerHTML = (start > 0 ? spacer(start) : "")
+    + regionRowsHtml(f, seg, idx, no, start, end)
+    + (end < rows ? spacer(rows - end) : "");
+}
+
+export function attachVirtualScroll(f) {
+  const sc = document.querySelector(".scroller");
+  if (!sc) return;
+  // 每次 render 都会重建 .scroller，所以按元素打标记，而不是用全局开关。
+  if (!sc._qgScrollBound) {
+    sc._qgScrollBound = true;
+    let ticking = false;
+    sc.addEventListener("scroll", () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const cur = currentFile();
+        if (!cur) return;
+        sc.querySelectorAll(".region[data-window]").forEach(el => {
+          const idx = Number(el.dataset.si);
+          const seg = cur.segs[idx];
+          if (!seg) return;
+          const { rows } = segRows(cur, seg, idx);
+          const start = Number(el.dataset.rowStart);
+          const firstVisible = Math.floor((sc.scrollTop - el.offsetTop) / ROW_H);
+          if (firstVisible < start + WINDOW_MARGIN / 2 ||
+              firstVisible > start + WINDOW_ROWS - WINDOW_MARGIN / 2) {
+            rebuildWindow(el, cur);
+          }
+        });
+      });
+    }, { passive: true });
+  }
+  sc.querySelectorAll(".region[data-window]").forEach(el => rebuildWindow(el, f));
 }
 
 /* =====================================================================
@@ -153,6 +231,7 @@ export function renderPanes() {
   panes.innerHTML = html;
   renderRail(f);
   alignRows();
+  attachVirtualScroll(f);
   // 逐格读 scrollWidth 会强制同步布局；大文件里这是主要卡顿来源，直接跳过。
   const cells = panes.querySelectorAll(".cell");
   if (cells.length <= maxMeasuredCells) {
@@ -166,6 +245,8 @@ const maxAlignedRows = 600;
 const maxMeasuredCells = 1500;
 
 export function alignRows() {
+  // 有窗口化的大段时不做逐行对齐：只渲染了 400 行，但每行一次强制重排依然很贵。
+  if (document.querySelector(".region[data-window]")) return;
   const grids = document.querySelectorAll(".region .grid");
   let totalRows = 0;
   grids.forEach(g => { totalRows += Math.floor(g.children.length / 8); });

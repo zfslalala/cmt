@@ -217,7 +217,12 @@ func sideChanges(base, other []string) []change {
 // 不再像原来的二维 DP 那样按行数平方占内存，因此可以处理更大的文件。
 // 时间仍是 O(n*m)，由调用方的行数上限兜底。
 func diffOps(a, b []string) []op {
-	pairs := lcsPairs(a, b)
+	// 行内容先内联成整数 id：LCS 的比较从"字符串逐字节比较"退化为整数比较，
+	// 大文件下这是主要的热点（10000 行约有 1 亿次比较）。
+	ids := make(map[string]int, len(a)+len(b))
+	ai := internLines(a, ids)
+	bi := internLines(b, ids)
+	pairs := lcsPairsInt(ai, bi)
 
 	ops := make([]op, 0, len(a)+len(b))
 	i, j := 0, 0
@@ -241,9 +246,29 @@ func diffOps(a, b []string) []op {
 	return ops
 }
 
-// lcsPairs 返回 a、b 的一个最长公共子序列（元素为下标对），
-// 采用 Hirschberg 算法：只保留两行 LCS 长度数组，空间 O(len(a)+len(b))。
+// internLines 把行内容映射成整数 id，同一个 map 保证相同内容得到相同 id。
+func internLines(lines []string, ids map[string]int) []int {
+	out := make([]int, len(lines))
+	for i, line := range lines {
+		id, ok := ids[line]
+		if !ok {
+			id = len(ids)
+			ids[line] = id
+		}
+		out[i] = id
+	}
+	return out
+}
+
+// lcsPairs 是字符串版本，便于测试；内部先内联再走整数实现。
 func lcsPairs(a, b []string) [][2]int {
+	ids := make(map[string]int, len(a)+len(b))
+	return lcsPairsInt(internLines(a, ids), internLines(b, ids))
+}
+
+// lcsPairsInt 返回 a、b 的一个最长公共子序列（元素为下标对），
+// 采用 Hirschberg 算法：只保留两行 LCS 长度数组，空间 O(len(a)+len(b))。
+func lcsPairsInt(a, b []int) [][2]int {
 	if len(a) == 0 || len(b) == 0 {
 		return nil
 	}
@@ -267,8 +292,8 @@ func lcsPairs(a, b []string) [][2]int {
 		}
 	}
 
-	left := lcsPairs(a[:mid], b[:bestJ])
-	right := lcsPairs(a[mid:], b[bestJ:])
+	left := lcsPairsInt(a[:mid], b[:bestJ])
+	right := lcsPairsInt(a[mid:], b[bestJ:])
 	pairs := make([][2]int, 0, len(left)+len(right))
 	pairs = append(pairs, left...)
 	for _, p := range right {
@@ -278,7 +303,7 @@ func lcsPairs(a, b []string) [][2]int {
 }
 
 // lcsLengthsRow 返回 a 对 b 每个前缀的 LCS 长度（len(b)+1 个值）。
-func lcsLengthsRow(a, b []string) []int {
+func lcsLengthsRow(a, b []int) []int {
 	prev := make([]int, len(b)+1)
 	curr := make([]int, len(b)+1)
 	for i := range a {
@@ -297,7 +322,7 @@ func lcsLengthsRow(a, b []string) []int {
 }
 
 // lcsLengthsRowSuffix 返回 a 对 b 每个后缀的 LCS 长度（下标 j 表示 b[j:]）。
-func lcsLengthsRowSuffix(a, b []string) []int {
+func lcsLengthsRowSuffix(a, b []int) []int {
 	prev := make([]int, len(b)+2)
 	curr := make([]int, len(b)+2)
 	for i := len(a) - 1; i >= 0; i-- {

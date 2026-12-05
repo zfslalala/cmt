@@ -144,7 +144,7 @@ export function bulk(how) {
 }
 
 // 超过这个行数不再展开全文：整篇渲染 + 布局会让主线程阻塞很久。
-const maxExpandRows = 3000;
+const maxExpandRows = 1_000_000;
 
 export function toggleFold() {
   if (state.foldContext) {
