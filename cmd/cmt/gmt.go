@@ -31,7 +31,7 @@ func newGMTCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&opts.build, "build", "b", false, "推送成功后触发构建（读取仓库根 qg.hjson）")
-	cmd.Flags().BoolVar(&opts.resolve, "resolve", false, "合并出现冲突时打开浏览器逐块解决（AI 一次请求合并全部冲突），解决后继续推送；不带该参数时冲突仍回滚并提示手动处理")
+	cmd.Flags().BoolVarP(&opts.resolve, "resolve", "r", false, "冲突时打开浏览器逐块解决（页面先开、AI 后台回填）；解决后自动提交合并并推送。不加则冲突回滚并提示手动处理")
 	return cmd
 }
 
