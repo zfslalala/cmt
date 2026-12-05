@@ -168,14 +168,14 @@
   .seam .band { position: absolute; left: 0; right: 0; top: 0; bottom: 0; opacity: .9; }
   .seam .arrow {
     position: absolute; top: 1px; left: 2px; width: 28px; height: 28px; padding: 0;
-    display: none; place-items: center; border-radius: 7px;
-    font-size: 20px; line-height: 1; font-weight: 600;
-    border: 1px solid #cfd5dd; background: #fff; color: #374151; cursor: pointer; z-index: 3;
-    box-shadow: 0 1px 2px rgba(16,24,40,.08);
+    display: none; place-items: center; border-radius: 8px;
+    border: 1px solid #d5dae2; background: #fff; color: #4b5563; cursor: pointer; z-index: 3;
+    box-shadow: 0 1px 3px rgba(16,24,40,.10); transition: background .12s, border-color .12s, color .12s, transform .12s;
   }
-  .seam .arrow:hover { background: #eef3fb; border-color: #7ea8ff; color: #1d4ed8; }
-  .seam.left .arrow:hover { transform: translateX(1px); }
-  .seam.right .arrow:hover { transform: translateX(-1px); }
+  .seam .arrow svg { width: 16px; height: 16px; display: block; }
+  .seam.left .arrow:hover { background: #e8efff; border-color: #9fc0ff; color: #1d4ed8; transform: translateX(1px); }
+  .seam.right .arrow:hover { background: #e6f7ec; border-color: #9ed8b3; color: #15803d; transform: translateX(-1px); }
+  .seam .arrow:active { transform: scale(.94); }
   .seam .ai-tag {
     position: absolute; top: 32px; left: 6px; font-size: 8.5px; line-height: 12px;
     padding: 0 2px; border-radius: 3px; background: #f3ecff; color: #6d28d9;
@@ -827,15 +827,15 @@ function renderRegion(f, seg, idx, no) {
     const seamL = editable
       ? `<div class="seam left"><div class="band ${clsO || ""}"></div>${k === 0 && isAI ? '<span class="ai-tag" title="这块由 AI 合并">AI</span>' : ""}${k === 0
           ? (isConflict
-            ? `<button class="arrow" title="把 ours 这一块并入中间" onclick="event.stopPropagation();${onOurs}">⟶</button>`
-            : `<span class="donemark" title="这一块已自动并入中间，无需操作">✓</span>`)
+            ? `<button class="arrow" title="把 ours 这一块并入中间" onclick="event.stopPropagation();${onOurs}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h10"/><path d="M8.5 4 12.5 8l-4 4"/></svg></button>`
+            : `<span class="donemark" title="这一块已自动并入中间，无需操作"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.7 13 4.5"/></svg></span>`)
           : ""}</div>`
       : `<div class="seam"></div>`;
     const seamR = editable
       ? `<div class="seam right"><div class="band ${clsT || ""}"></div>${k === 0
           ? (isConflict
-            ? `<button class="arrow" title="把 theirs 这一块并入中间" onclick="event.stopPropagation();${onTheirs}">⟵</button>`
-            : `<span class="donemark" title="这一块已自动并入中间，无需操作">✓</span>`)
+            ? `<button class="arrow" title="把 theirs 这一块并入中间" onclick="event.stopPropagation();${onTheirs}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8h-10"/><path d="M7.5 4 3.5 8l4 4"/></svg></button>`
+            : `<span class="donemark" title="这一块已自动并入中间，无需操作"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.7 13 4.5"/></svg></span>`)
           : ""}</div>`
       : `<div class="seam"></div>`;
 
