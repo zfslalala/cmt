@@ -367,6 +367,218 @@
   .srow .st.skipped { color: #d97706; }
   .srow .cmds { font-family: var(--mono); font-size: 11px; color: var(--muted); }
   .summary .actions { display: flex; gap: 8px; margin-top: 14px; }
+
+  /* =========================================================================
+     Apple 风格视觉层：更从容的留白、更轻的描边、更克制的色彩
+     （放在最后，覆盖上面的基础样式；只改观感，不改任何交互）
+     ========================================================================= */
+  :root {
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --line: rgba(0, 0, 0, .08);
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --ours: #0071e3;
+    --ours-bg: #eaf2ff;
+    --theirs: #1d7a3d;
+    --theirs-bg: #eaf9ef;
+    --added: #1d7a3d;
+    --added-bg: #eaf9ef;
+    --modified: #0071e3;
+    --modified-bg: #eaf2ff;
+    --deleted: #6e6e73;
+    --deleted-bg: #f2f2f4;
+    --conflict: #ff3b30;
+    --conflict-bg: #fff0ef;
+    --resolved-bg: #f7f0ff;
+    --result-bg: #fffdf7;
+    --auto-bg: #f2fbf5;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .04);
+    --shadow-md: 0 8px 28px rgba(0, 0, 0, .10);
+    --shadow-lg: 0 18px 50px rgba(0, 0, 0, .14);
+  }
+  body {
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -.006em;
+  }
+
+  /* 顶栏：半透明 + 毛玻璃 + 发丝线 */
+  header {
+    position: sticky; top: 0; z-index: 30;
+    padding: 12px 22px; gap: 12px;
+    background: rgba(255, 255, 255, .72);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  .brand small { font-size: 12px; color: var(--muted); }
+  .tag {
+    background: #f0f0f2; border: 0; border-radius: 980px;
+    padding: 4px 11px; font-size: 12px; font-weight: 500; color: #48484a;
+  }
+  .tag.ours { background: var(--ours-bg); color: var(--ours); }
+  .tag.theirs { background: var(--theirs-bg); color: var(--theirs); }
+  .progress { font-size: 12.5px; color: var(--muted); }
+
+  /* 进度条：细、圆、低噪 */
+  .progressbar { height: 3px; background: #e8e8ed; }
+  .progressbar > i { background: #34c759; }
+  .progressbar > b { background: #ff3b30; }
+
+  /* 工具条 */
+  .toolbar { padding: 10px 22px; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .toolbar .path { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+  .toolbar .hint { font-size: 12px; color: var(--muted); }
+
+  /* 按钮：胶囊 + 极轻底色，hover 才浮起 */
+  button {
+    border-radius: 980px; border: 1px solid transparent; background: #f0f0f2;
+    color: var(--text); font-size: 12.5px; font-weight: 500;
+    padding: 6px 14px; transition: background .16s ease, transform .16s ease, box-shadow .16s ease;
+  }
+  button:hover { background: #e6e6ea; }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--ours); color: #fff; box-shadow: 0 1px 2px rgba(0, 113, 227, .3); }
+  button.primary:hover { background: #0077ed; }
+  button.primary:disabled { background: #e8e8ed; color: #a1a1a6; box-shadow: none; }
+  button.danger { background: #fff1f0; color: #d70015; }
+  button.danger:hover { background: #ffe4e2; }
+  button.on { background: var(--ours-bg); color: var(--ours); }
+  button:focus-visible { outline: 3px solid rgba(0, 113, 227, .35); outline-offset: 1px; }
+
+  /* 当前差异条 */
+  .cbar {
+    padding: 8px 22px; gap: 8px;
+    background: #fbfbfd; border-bottom: 1px solid var(--line); border-top: 0;
+  }
+  .cbar button { padding: 4px 11px; font-size: 12px; }
+  .cbar .stale { font-size: 12px; color: var(--muted); }
+  .chip { border-radius: 980px; padding: 2px 9px; font-size: 11.5px; font-weight: 500; }
+  .chip.conflict { background: var(--conflict-bg); color: #d70015; }
+  .chip.resolved { background: #eef4ff; color: var(--ours); }
+  .chip.auto { background: #eef9f2; color: var(--theirs); }
+  .chip.ai { background: #f5efff; color: #8944ab; }
+
+  /* 三栏 */
+  .colhead { background: rgba(255, 255, 255, .9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .colhead div { padding: 8px 10px; font-size: 11.5px; font-weight: 500; letter-spacing: .01em; border-right: 1px solid var(--line); }
+  .colhead .h-ours { color: var(--ours); }
+  .colhead .h-theirs { color: var(--theirs); }
+  .colhead .h-result { color: #8a5a00; }
+  .ln { background: #fbfbfd; color: #9a9aa0; font-size: 11px; line-height: 21px; border-right: 1px solid var(--line); }
+  .cell { font-size: 12.5px; line-height: 21px; border-right: 1px solid var(--line); }
+  .cell.ours { background: #fff; }
+  .cell.theirs { background: #fff; }
+  .cell.result { background: var(--result-bg); }
+  .seam { background: #fafafc; border-right: 1px solid var(--line); }
+
+  /* 中缝按钮：白底、柔影、方向着色 */
+  .seam .arrow {
+    border: 0; background: #fff; color: #6e6e73;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+    border-radius: 9px;
+  }
+  .seam.left .arrow:hover { background: var(--ours); color: #fff; }
+  .seam.right .arrow:hover { background: var(--theirs); color: #fff; }
+  .seam .donemark { border: 0; background: #eaf9ef; color: var(--theirs); box-shadow: none; }
+
+  /* 冲突强调：更细的竖条 + 圆角徽标 */
+  .region.conflict::before { width: 3px; border-radius: 0 2px 2px 0; }
+  .region.conflict .ln { background: #fff5f5; color: #d70015; font-weight: 500; }
+  .region.conflict.resolved .ln { background: #f9f4ff; color: #8944ab; }
+  .cf-badge {
+    left: 3px; top: 3px; padding: 1px 4px; border-radius: 4px;
+    font-size: 9px; background: var(--conflict); box-shadow: 0 1px 2px rgba(255, 59, 48, .35);
+  }
+  .region.conflict.resolved .cf-badge { background: #af52de; box-shadow: 0 1px 2px rgba(175, 82, 222, .3); }
+
+  /* 悬浮文件列表 / 操作组：更大的圆角、更柔的阴影 */
+  .float { width: 304px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .float-head { padding: 12px 14px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .file-item { border-radius: 10px; padding: 9px 10px; }
+  .file-item.active { background: var(--ours-bg); }
+  .file-item .name { font-size: 12.5px; }
+  .file-item .sub { font-size: 11px; color: var(--muted); }
+  .grp { font-size: 11px; letter-spacing: .02em; padding: 8px 8px 4px; }
+
+  .fab {
+    right: 22px; bottom: 22px; padding: 10px; gap: 7px;
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+    background: rgba(255, 255, 255, .82); backdrop-filter: saturate(180%) blur(20px);
+  }
+  .fab button { min-width: 188px; padding: 9px 14px; font-size: 13px; }
+  .fab .hint { font-size: 10.5px; }
+
+  /* AI 状态条 / 完成卡片 */
+  .aibar { padding: 8px 22px; font-size: 12.5px; background: #f7f4ff; border-bottom: 1px solid #efe6ff; }
+  .done-card { border-radius: 22px; box-shadow: var(--shadow-lg); padding: 30px 34px 22px; }
+  .done-card h1 { font-size: 24px; letter-spacing: -.02em; }
+  .done-check { width: 66px; height: 66px; box-shadow: 0 12px 28px rgba(52, 199, 89, .35); }
+  .notice { border-radius: var(--radius-md); }
+  .summary .srow { border-radius: var(--radius-md); }
+
+  /* =========================================================================
+     液态玻璃（Liquid Glass）：半透明折射感 + 内高光 + 跟随指针的镜面反射
+     只用在“外壳”上，代码区保持不透明，保证可读性
+     ========================================================================= */
+  .glass {
+    isolation: isolate;
+    background:
+      linear-gradient(155deg, rgba(255, 255, 255, .66) 0%, rgba(255, 255, 255, .30) 42%, rgba(255, 255, 255, .46) 100%);
+    backdrop-filter: blur(26px) saturate(190%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    border: 1px solid rgba(255, 255, 255, .62);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .95),
+      inset 0 -1px 0 rgba(0, 0, 0, .05),
+      inset 1px 0 0 rgba(255, 255, 255, .40),
+      0 16px 44px rgba(0, 0, 0, .14);
+  }
+  /* 镜面高光：跟随 --mx/--my（由指针驱动），画在背景之上、内容之下 */
+  .glass::before {
+    content: "";
+    position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background: radial-gradient(190px circle at var(--mx, 28%) var(--my, 0%),
+      rgba(255, 255, 255, .90), rgba(255, 255, 255, 0) 62%);
+    opacity: .55; transition: opacity .25s ease;
+  }
+  /* 玻璃边缘的一圈细反光，让它“有厚度” */
+  .glass::after {
+    content: "";
+    position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 22%);
+    mix-blend-mode: screen; opacity: .5;
+  }
+  .glass:hover::before { opacity: .85; }
+  .done-card.glass { position: relative; }
+
+  /* 顶栏用“无圆角”的玻璃条 */
+  header.glass-bar {
+    position: sticky; top: 0; z-index: 30;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .58));
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-bottom: 1px solid rgba(0, 0, 0, .08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 1px 0 rgba(0, 0, 0, .03);
+  }
+
+  /* 不支持 backdrop-filter 时退回接近纯色，别让字看不清 */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass { background: rgba(255, 255, 255, .97); }
+    .glass::before, .glass::after { display: none; }
+    header.glass-bar { background: rgba(255, 255, 255, .97); }
+  }
+  /* 系统开启“降低透明度”时不要玻璃 */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass, header.glass-bar { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .glass::before, .glass::after { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -384,7 +596,7 @@
   </span>
 </div>
 
-<header>
+<header class="glass-bar">
   <button class="drawer-btn" onclick="toggleFloat()" title="显示/隐藏冲突文件（Cmd/Ctrl+Shift+F）">
     ☰ 冲突文件 <span class="badge" id="drawerBadge">0</span>
   </button>
@@ -396,7 +608,7 @@
 </header>
 <div class="progressbar"><i id="barDone" style="width:0%"></i><b id="barTodo" style="width:0%"></b></div>
 
-<aside class="float" id="float">
+<aside class="float glass" id="float">
   <div class="float-head" id="floatHead">
     <span>冲突文件</span>
     <span class="hint" id="floatHint">可拖动</span>
@@ -416,7 +628,7 @@
   </section>
 </main>
 
-<div class="fab" id="fab" aria-label="文件操作"></div>
+<div class="fab glass" id="fab" aria-label="文件操作"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1096,14 +1308,14 @@ function renderConflictBar(f) {
     : `<span class="chip auto">双方一致</span>`;
 
   const act = ci !== null
-    ? `<button onclick="resolve(${ci},'ours')">⟵ 要左边</button>
-       <button onclick="resolve(${ci},'theirs')">要右边 ⟶</button>
+    ? `<button onclick="resolve(${ci},'ours')">要左边</button>
+       <button onclick="resolve(${ci},'theirs')">要右边</button>
        <button onclick="resolve(${ci},'both')">两边都要</button>
        <button onclick="runAI()" ${f.manual ? "disabled" : ""}>↻ 重新 AI</button>
        <button onclick="resolve(${ci},'clear')">✕ 不处理</button>`
     : `${ov ? `<button onclick="clearOverride(${cur.i})">恢复 AI 合并</button>` : ""}
-       <button onclick="resolveSide(${cur.i},'ours')">⟵ 要左边</button>
-       <button onclick="resolveSide(${cur.i},'theirs')">要右边 ⟶</button>`;
+       <button onclick="resolveSide(${cur.i},'ours')">要左边</button>
+       <button onclick="resolveSide(${cur.i},'theirs')">要右边</button>`;
 
   return `<div class="cbar">
     <span class="stale">当前差异</span>
@@ -1500,7 +1712,7 @@ function showDone() {
   wrap.className = "done";
   wrap.id = "done";
   wrap.innerHTML = `
-    <div class="done-card">
+    <div class="done-card glass">
       <div class="done-check">✓</div>
       <h1>冲突都解决了</h1>
       <div class="sub">${state.files.length} 个文件已写入合并结果并暂存（git add）</div>
@@ -1640,6 +1852,16 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft") goFile(Math.max(state.index - 1, 0));
   else if (e.key === "Escape") toggleFloat(false);
 });
+
+/* 液态玻璃：把指针位置写进 --mx/--my，驱动镜面高光 */
+document.addEventListener("pointermove", e => {
+  const el = e.target && e.target.closest ? e.target.closest(".glass") : null;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  el.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100).toFixed(1) + "%");
+  el.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100).toFixed(1) + "%");
+}, { passive: true });
 
 /* 结果区编辑（事件委托，跨渲染存活） */
 $("panes").addEventListener("input", e => {
