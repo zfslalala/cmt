@@ -1,0 +1,6 @@
+{
+  "env": "staging",
+  "replicas": 4,
+  "retry": 3,
+  "timeoutSeconds": 60
+}
