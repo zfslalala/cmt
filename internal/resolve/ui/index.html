@@ -80,6 +80,11 @@
   }
   .float-head:active { cursor: grabbing; }
   .float-head .hint { font-weight: 400; color: var(--muted); font-size: 11px; }
+  .float-close {
+    width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+    font-size: 13px; line-height: 1; border-radius: 6px; cursor: pointer;
+  }
+  .float-close:hover { background: #fdecec; border-color: #f3c9c9; color: #b91c1c; }
   .float-body { overflow: auto; padding: 8px; }
   .grp { display: flex; align-items: center; gap: 6px; padding: 6px 6px 4px; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
   .grp .cnt { background: #f1f3f6; border-radius: 999px; padding: 0 6px; }
@@ -396,7 +401,8 @@
     <span>冲突文件</span>
     <span class="hint" id="floatHint">可拖动</span>
     <div class="spacer" style="flex:1"></div>
-    <button onclick="toggleFloat(false)" title="收起（Cmd/Ctrl+Shift+F）" style="padding:1px 7px">✕</button>
+    <button type="button" class="float-close" onpointerdown="event.stopPropagation()" onclick="toggleFloat(false)"
+            title="关闭（Esc）">✕</button>
   </div>
   <div class="float-body" id="filelist"></div>
 </aside>
@@ -689,6 +695,9 @@ function initFloatDrag() {
   const el = $("float"), head = $("floatHead");
   let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
   head.addEventListener("pointerdown", e => {
+    // 点在按钮（关闭/其它控件）上时不要启动拖拽，也不要抢指针，
+    // 否则 setPointerCapture 会把随后的事件重定向到标题栏，按钮的点击就丢了。
+    if (e.target.closest("button")) return;
     dragging = true;
     sx = e.clientX; sy = e.clientY;
     const r = el.getBoundingClientRect();
@@ -706,11 +715,13 @@ function initFloatDrag() {
     el.style.top = y + "px";
     el.style.bottom = "auto";
   });
-  head.addEventListener("pointerup", e => {
+  const endDrag = e => {
     dragging = false;
     try { head.releasePointerCapture(e.pointerId); } catch (_) {}
     el.style.transition = "";
-  });
+  };
+  head.addEventListener("pointerup", endDrag);
+  head.addEventListener("pointercancel", endDrag);
 }
 
 /* =====================================================================
