@@ -1,0 +1,6 @@
+{
+  "env": "prod",
+  "replicas": 2,
+  "retry": 0,
+  "timeoutSeconds": 30
+}
