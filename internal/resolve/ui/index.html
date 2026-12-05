@@ -127,7 +127,7 @@
   /* 8 列：行号 | ours | 中缝 | 行号 | 结果 | 中缝 | 行号 | theirs */
   .colhead, .region .grid {
     display: grid;
-    grid-template-columns: 44px minmax(0,1fr) 20px 44px minmax(0,1fr) 20px 44px minmax(0,1fr);
+    grid-template-columns: 44px minmax(0,1fr) 26px 44px minmax(0,1fr) 26px 44px minmax(0,1fr);
   }
   .colhead {
     position: sticky; top: 0; z-index: 6; background: #fbfbfd; border-bottom: 1px solid var(--line);
@@ -162,14 +162,17 @@
   .seam { position: relative; background: #fafbfc; border-right: 1px solid var(--line); }
   .seam .band { position: absolute; left: 0; right: 0; top: 0; bottom: 0; opacity: .9; }
   .seam .arrow {
-    position: absolute; top: 1px; left: 1px; width: 18px; height: 19px; padding: 0;
-    font-size: 11px; line-height: 17px; text-align: center; border-radius: 4px;
+    position: absolute; top: 1px; left: 2px; width: 22px; height: 22px; padding: 0;
+    display: none; place-items: center; border-radius: 6px;
     border: 1px solid #cfd5dd; background: #fff; color: #374151; cursor: pointer; z-index: 3;
-    display: none;
+    box-shadow: 0 1px 2px rgba(16,24,40,.08);
   }
-  .seam .arrow:hover { background: #eef3fb; border-color: #9fc0ff; color: #1d4ed8; }
+  .seam .arrow svg { width: 14px; height: 14px; display: block; }
+  .seam .arrow:hover { background: #eef3fb; border-color: #7ea8ff; color: #1d4ed8; }
+  .seam.left .arrow:hover { transform: translateX(1px); }
+  .seam.right .arrow:hover { transform: translateX(-1px); }
   .seam .ai-tag {
-    position: absolute; top: 22px; left: 2px; font-size: 8.5px; line-height: 12px;
+    position: absolute; top: 26px; left: 4px; font-size: 8.5px; line-height: 12px;
     padding: 0 2px; border-radius: 3px; background: #f3ecff; color: #6d28d9;
     border: 1px solid #e2d4ff; font-family: -apple-system, sans-serif; pointer-events: none;
   }
@@ -185,11 +188,13 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .seam .donemark {
-    position: absolute; top: 1px; left: 1px; width: 18px; height: 19px;
-    display: grid; place-items: center; font-size: 10.5px; color: #15803d;
-    pointer-events: none; opacity: .75;
+    position: absolute; top: 1px; left: 2px; width: 22px; height: 22px;
+    display: grid; place-items: center; color: #15803d;
+    pointer-events: none; opacity: .8; background: #f2fbf5;
+    border: 1px solid #cdebd8; border-radius: 6px;
   }
-  .region:hover .seam .arrow, .region.conflict .seam .arrow { display: block; }
+  .seam .donemark svg { width: 13px; height: 13px; display: block; }
+  .region:hover .seam .arrow, .region.conflict .seam .arrow { display: grid; }
 
   /* 变更着色：IDEA 式，按“改动类型” */
   .cell.added, .seam .band.added { background: var(--added-bg); }
@@ -801,15 +806,15 @@ function renderRegion(f, seg, idx, no) {
     const seamL = editable
       ? `<div class="seam left"><div class="band ${clsO || ""}"></div>${k === 0 && isAI ? '<span class="ai-tag" title="这块由 AI 合并">AI</span>' : ""}${k === 0
           ? (isConflict
-            ? `<button class="arrow" title="把 ours 这一块并入中间" onclick="event.stopPropagation();${onOurs}">⟶</button>`
-            : `<span class="donemark" title="这一块已自动并入中间，无需操作">✓</span>`)
+            ? `<button class="arrow" title="把 ours 这一块并入中间" onclick="event.stopPropagation();${onOurs}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h10"/><path d="M8.5 3.5 13 8l-4.5 4.5"/></svg></button>`
+            : `<span class="donemark" title="这一块已自动并入中间，无需操作"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>`)
           : ""}</div>`
       : `<div class="seam"></div>`;
     const seamR = editable
       ? `<div class="seam right"><div class="band ${clsT || ""}"></div>${k === 0
           ? (isConflict
-            ? `<button class="arrow" title="把 theirs 这一块并入中间" onclick="event.stopPropagation();${onTheirs}">⟵</button>`
-            : `<span class="donemark" title="这一块已自动并入中间，无需操作">✓</span>`)
+            ? `<button class="arrow" title="把 theirs 这一块并入中间" onclick="event.stopPropagation();${onTheirs}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8h-10"/><path d="M7.5 3.5 3 8l4.5 4.5"/></svg></button>`
+            : `<span class="donemark" title="这一块已自动并入中间，无需操作"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span>`)
           : ""}</div>`
       : `<div class="seam"></div>`;
 
