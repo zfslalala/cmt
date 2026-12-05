@@ -120,7 +120,7 @@
   .cbar .stale { color: var(--muted); font-size: 11.5px; }
 
   .panes { flex: 1 1 auto; display: flex; min-height: 0; }
-  .scroller { flex: 1 1 auto; overflow: auto; position: relative; background: var(--panel); }
+  .scroller { flex: 1 1 auto; overflow: auto; position: relative; background: var(--panel); padding-bottom: 200px; }
   .rail { flex: 0 0 14px; position: relative; background: #fafbfc; border-left: 1px solid var(--line); }
   .rail .mark { position: absolute; left: 2px; right: 2px; border-radius: 2px; opacity: .85; }
 
@@ -256,10 +256,20 @@
   .chip.auto { background: #e9f7ee; color: var(--theirs); }
   .chip.ai { background: #f3ecff; color: #6d28d9; }
 
-  footer {
-    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    padding: 8px 16px; background: var(--panel); border-top: 1px solid var(--line);
+  /* 右下角悬浮操作组 */
+  .fab {
+    position: fixed; right: 18px; bottom: 18px; z-index: 45;
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+    padding: 8px; border-radius: 12px;
+    background: rgba(255,255,255,.96); backdrop-filter: blur(6px);
+    border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(15,23,42,.18);
   }
+  .fab button { min-width: 176px; justify-content: center; }
+  .fab .hint {
+    font-size: 10.5px; color: var(--muted); line-height: 1.5; text-align: center;
+    border-top: 1px dashed var(--line); padding-top: 5px; margin-top: 1px; max-width: 176px;
+  }
+  .fab .hint kbd { font-size: 9.5px; }
   .keys { color: var(--muted); font-size: 11.5px; }
   kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: #fafbfc; }
 
@@ -400,7 +410,7 @@
   </section>
 </main>
 
-<footer id="footer"></footer>
+<div class="fab" id="fab" aria-label="文件操作"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1131,27 +1141,28 @@ function renderSidebar() {
    底栏
    ===================================================================== */
 function renderFooter() {
-  if (state.index >= state.files.length) {
-    $("footer").innerHTML = `<span class="keys">已到汇总页</span><div class="spacer"></div><button onclick="resetAll()">重来一遍</button>`;
-    return;
-  }
+  const fab = $("fab");
+  if (!fab) return;
+  if (state.index >= state.files.length) { fab.style.display = "none"; return; }
+  fab.style.display = "";
+
   const cur = currentFile();
   if (cur.manual) {
-    $("footer").innerHTML = `
-      <span class="keys">该文件无法三栏合并，请用页面上方的「整文件采用 ours / theirs」</span>
-      <div class="spacer"></div>
+    fab.innerHTML = `
       <button class="danger" onclick="rejectFile()">拒绝，保留冲突</button>
-      <button onclick="skipFile()">跳过</button>`;
+      <button onclick="skipFile()">跳过</button>
+      <div class="hint">该文件无法三栏合并<br>请用页面上方选择整文件采用哪一侧</div>`;
     return;
   }
-  const un = unresolvedCount(currentFile());
-  $("footer").innerHTML = `
-    <button class="primary" onclick="acceptFile()" ${un ? "disabled" : ""}>${un ? `还有 ${un} 处冲突未解决` : "接受这个文件，下一个"}</button>
-    <button class="danger" onclick="rejectFile()">拒绝，还原冲突标记</button>
-    <button onclick="skipFile()">跳过</button>
+
+  const un = unresolvedCount(cur);
+  fab.innerHTML = `
+    <button class="primary" onclick="acceptFile()" ${un ? "disabled" : ""}>${un ? `还有 ${un} 处冲突未解决` : "接受这个文件 →"}</button>
+    <button class="danger" onclick="rejectFile()">还原冲突标记</button>
+    <button onclick="skipFile()">跳过这个文件</button>
     <button onclick="acceptAll()">全部接受</button>
-    <div class="spacer"></div>
-    <span class="keys"><kbd>Enter</kbd> 接受 · <kbd>R</kbd> 拒绝 · <kbd>S</kbd> 跳过 · <kbd>n</kbd>/<kbd>p</kbd> 跳未解决 · <kbd>1</kbd>/<kbd>2</kbd> 用左/右 · <kbd>[</kbd><kbd>]</kbd> 切差异 · <kbd>⌘Z</kbd> 撤销 · <kbd>⇧⌘Z</kbd> 重做</span>`;
+    <div class="hint"><kbd>Enter</kbd> 接受 · <kbd>R</kbd> 还原 · <kbd>S</kbd> 跳过<br>
+      <kbd>n</kbd>/<kbd>p</kbd> 跳未解决 · <kbd>1</kbd>/<kbd>2</kbd> 选边</div>`;
 }
 
 function renderProgress() {
