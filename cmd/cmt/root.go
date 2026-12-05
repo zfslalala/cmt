@@ -46,17 +46,6 @@ func newRootCommand() *cobra.Command {
 		RunE:          runFrom,
 	}
 
-	runCmd := &cobra.Command{
-		Use:                "run <脚本> [参数...]",
-		Short:              "执行脚本并输出到控制台",
-		Long:               "编译并执行 Go 脚本，stdout/stderr 实时打印到控制台，退出码透传。脚本可直接给路径，或放 ~/.qg/scripts/（QG_SCRIPTS_DIR 可覆盖）后用名字调用。",
-		SilenceErrors:      true,
-		SilenceUsage:       true,
-		DisableFlagParsing: true,
-		Args:               cobra.ArbitraryArgs,
-		RunE:               runRun,
-	}
-
 	pCmd := &cobra.Command{
 		Use:           "p <提交备注>",
 		Short:         "提交所有修改并推送",
@@ -97,7 +86,7 @@ func newRootCommand() *cobra.Command {
 
 	kbCmd.AddCommand(kbAttachCmd, kbStatusCmd)
 
-	rootCmd.AddCommand(newCMTCommand(), newGMTCommand(), fromCmd, pCmd, newWTCommand(), runCmd, newRMCommand(), newResolveCommand(), kbCmd)
+	rootCmd.AddCommand(newCMTCommand(), newGMTCommand(), fromCmd, pCmd, newWTCommand(), newRMCommand(), newResolveCommand(), kbCmd)
 	return rootCmd
 }
 

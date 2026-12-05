@@ -9,7 +9,6 @@
 - 🌳 **工作树管理**：创建新分支并在工作树根目录同级创建独立工作树，可一键用 IDEA / WorkBuddy / DeepSeek Harness / Qoder / Codex Desktop 打开（`qg wt`）
 - 🧠 **知识库挂载**：知识库放在仓库外，用符号链接挂进工作树，多个工作树共享同一份项目知识（`qg kb`）
 - 🧹 **分支清理**：删除当前或指定分支、对应工作树及 DSH 工作区，可选连远程分支一起删除（`qg rm`）
-- 🏃 **脚本运行**：用 Go 编写一次性脚本，像本地命令一样执行（`qg run`）
 - ✏️ 支持精简/详细模式、编辑确认后再提交、一键提交并推送
 - 🔧 支持所有 OpenAI 协议兼容的大模型服务，以及 Anthropic Messages API
 - 🪶 单二进制文件，零依赖；纯 Git 操作无需任何配置
@@ -17,7 +16,7 @@
 ## 环境要求
 
 - Git（必需）
-- Go 1.21+（仅 `qg run` 和源码编译需要）
+- Go 1.21+（仅源码编译需要）
 - 可选：IntelliJ IDEA、WorkBuddy、DeepSeek Harness Desktop、Qoder、Codex Desktop（分别用于 `qg wt -i / -w / -d / -q / -c`；`-d` 还需要仓库中的 `dsh-plugin`，`-q` 建议安装带 CLI 的 Qoder IDE，`-c` 需要可执行的 `codex`）
 
 ## 命令结构
@@ -26,11 +25,10 @@
 qg
 ├── cmt             AI 生成 commit message（-v / -e / -p）
 ├── gmt <branch>    快速分支同步：合并当前分支到目标分支并推送（-r 冲突时开界面 / -b 触发构建）
-├── resolve         在浏览器里逐块解决合并冲突（AI 一次请求合并全部冲突文件）
+├── resolve         已在冲突状态时，打开三栏界面逐块解决（--no-ai / --no-open / --model）
 ├── from            查看当前分支来源信息（来源 / 切出时间）
 ├── p <备注>         提交所有修改并推送
 ├── wt <branch>     创建分支和工作树（--from 指定起点 / -i IDEA / -w WorkBuddy / -d DSH Desktop / -q Qoder / -c Codex）
-├── run <脚本>       执行 Go 脚本（--timeout 秒数；脚本目录 ~/.qg/scripts/）
 ├── kb              知识库挂载与状态
 │   ├── attach [路径] 挂载知识库（缺省当前目录）
 │   └── status      查看各工作树的挂载状态
@@ -215,9 +213,15 @@ qg kb status                 # 列出各工作树的挂载状态，不写文件
 - `qg kb status` 会分别显示 Codex、DSH、Qoder 的接入状态，并给出缺失的入口。
 - `qg rm` 删除分支时，若分支知识目录从未写入过，会一并清理。
 
-### 解决合并冲突（`qg resolve`）
+### 解决合并冲突（`qg gmt -r`）
 
-合并出现冲突后运行：
+`qg gmt <目标分支> -r` 在没有冲突时就是普通的分支同步；一旦合并产生冲突，会自动打开三栏界面逐块解决，解决完继续把合并提交、推送、切回原分支做完。
+
+```bash
+qg gmt test -r        # 由 qg 发起同步：合并 → 冲突进界面 → 自动提交合并/推送/切回
+```
+
+如果冲突是手动 `git merge` / `git pull` / `git rebase` 留下的，用 `qg resolve` 打开同一个界面：
 
 ```bash
 qg resolve            # 调模型合并全部冲突 → 打开浏览器逐文件确认
@@ -225,18 +229,21 @@ qg resolve --no-ai    # 不调模型，只开界面手动选边
 qg resolve --no-open  # 不自动打开浏览器，只打印地址
 ```
 
+区别：`qg resolve` 只做「写盘 + `git add`」，commit/push 由你决定；`qg gmt -r` 会把后续提交合并、推送目标分支、切回原分支一并做完。
+
 行为说明：
 
-- 读取当前合并现场（`MERGE_HEAD` 存在时）的三方内容：`base` 取 `:1:`、`ours` 取 `:2:`、`theirs` 取 `:3:`。
+- 流程：提交当前分支的未提交改动 → 切到目标分支 → `git pull` → `git merge 当前分支` → 有冲突则打开界面 → 解决后 `git commit --no-edit` → `git push origin 目标分支` → 切回原分支。
+- 读取冲突现场的三方内容：`base` 取 `:1:`、`ours` 取 `:2:`、`theirs` 取 `:3:`。
 - **页面先打开**，AI 在后台跑**一次请求**（把所有文件的全部冲突打包，不是逐文件调用）；结果回来只回填"还没被决定"的冲突块，不会覆盖你已经在做的手动选择。
 - 请求里每个文件都带**整份三方内容**（`fileBase`/`fileOurs`/`fileTheirs`），让模型看得到 import、类型和同文件其它改动；**不限制 `max_tokens`、不指定 `reasoning_effort`**，按服务端默认原样调用（单次超时 15 分钟）。若输出被截断导致 JSON 解析失败，会自动用一次 32000 的输出预算重试。
 - 模型弃权或输出含冲突标记的块会保持未解决，必须人工选边；失败时界面照常可用，可点「重新合并未决冲突」重试。
 - 界面资源在 `internal/resolve/ui/`（`index.html` + `app.css` + 6 个 ES 模块），用 `go:embed` 打进二进制，**改完需要重新 `make build` 或 `make install`**；改完可跑 `make check-ui` 校验语法、导入导出、循环依赖与内联事件。
-- `--no-ai` 只在 `qg resolve` 上可用；`qg gmt -r` 走的是同一条解析流程但固定启用 AI（没有 key 时自动降级为手动选边）。
 - 起一个只监听 `127.0.0.1` 的本地服务，页面用一次性 token 鉴权，浏览器里三栏展示：左 ours / 中 合并结果（可编辑）/ 右 theirs；中缝箭头只出现在冲突块上。
 - 每个文件：接受 → 写盘 + `git add`；拒绝 → `git checkout --conflict=merge` 还原冲突标记。
-- **不 commit、不 push、不编译、不跑测试**，全部解决后停在「可以提交」的状态，剩下的交给用户。
+- 界面里没有解决完（有文件被拒绝或未接受）时，整次同步回滚：`git merge --abort`，工作树停在目标分支上，不会产生半成品合并提交。
 - 上游偶发 TLS 断连会自动重试（连接被重置/超时/429/5xx），鉴权或参数错误不重试。
+- 注意：`git pull` 阶段的冲突不在接管范围内，会直接回滚并提示手动处理。
 
 ### 快速分支同步（`qg gmt`）
 
@@ -372,28 +379,6 @@ qg rm feat/login --force
 - `-o` 会先打印待删除的本地/远程分支并等待 `y` 确认；远程删除失败只警告，本地删除结果不受影响。
 - 删除工作树后，如果当前终端仍位于被删目录内，请先 `cd` 出来。
 
-### 执行 Go 脚本（`qg run`）
-
-```bash
-# 执行 ~/.qg/scripts/deploy.go
-qg run deploy
-
-# 执行显式路径的脚本，并透传参数
-qg run ./scripts/check.go --env test
-
-# 限制运行时长为 300 秒（选项必须写在脚本名之前）
-qg run --timeout 300 deploy
-
-# 用 -- 结束 qg 选项，后续参数全部透传给脚本
-qg run -- deploy --timeout 10
-```
-
-- 脚本按路径解析：名字含 `/`、`\` 或以 `.go` 结尾时视为显式路径（自动补 `.go`）；否则到脚本目录找 `<名字>.go`。
-- 脚本目录默认 `~/.qg/scripts`，可用 `QG_SCRIPTS_DIR` 覆盖。
-- 执行方式：先 `go build` 到临时目录，再运行产物——真实透传脚本的 stdout/stderr/stdin 和退出码（`go run` 会把退出码压成 1）。
-- `--timeout` 只限制脚本运行阶段，不限制编译；超时会终止整个进程组。默认不限时。
-- 选项必须放在脚本名之前；脚本名之后的参数原样透传。
-
 ### 查看分支来源（`qg from`）
 
 ```bash
@@ -500,7 +485,6 @@ qg from
 
 | 变量 | 作用 |
 |---|---|
-| `QG_SCRIPTS_DIR` | `qg run` 的脚本目录，默认 `~/.qg/scripts` |
 | `QG_DSH_BRIDGE` | `qg wt -d` 读取的 DSH 桥接文件，默认 `~/.qg/dsh-bridge.json` |
 | `QG_QODER_CLI` | `qg wt -q` 使用的 Qoder CLI 路径；缺省时查找 PATH 与常见安装目录 |
 | `QG_CODEX_CLI` | `qg wt -c` 使用的 Codex CLI 路径；缺省时查找 PATH、ChatGPT/Codex 应用内置路径 |
@@ -542,14 +526,12 @@ cmd/cmt/                 命令实现（package cmt）
   from.go                分支来源
   p.go                   暂存、提交并推送
   wt.go                  创建工作树
-  run.go                 运行 Go 脚本
   kb.go                 知识库挂载与状态
   rm.go                  删除分支与工作树
 internal/git/            Git 命令封装（状态、变更、worktree、分支同步、删除、reflog）
 internal/kb/             知识库挂载（符号链接、合成视图、骨架创建）
 internal/projectconfig/  qg.hjson 定位与解析（cmt / builds / wt）
 internal/build/          构建命令执行
-internal/runner/         qg run 的脚本解析、编译与执行
 internal/idea/           IntelliJ IDEA 检测与启动
 internal/workbuddy/      WorkBuddy 深链接
 internal/dsh/            通过 DSH Desktop 桥接创建并打开工作区

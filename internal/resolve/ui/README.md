@@ -81,5 +81,5 @@ make install PREFIX=$HOME/.local && qg resolve
 
 ```bash
 make check-ui     # 语法 / import-export 一致性 / 循环依赖 / 内联事件
-make build && ./bin/qg resolve   # 打开页面确认能选中冲突、能接受并落盘
+make build && ./bin/qg gmt <目标分支> -r   # 制造冲突并打开页面确认
 ```
