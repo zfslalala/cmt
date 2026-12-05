@@ -127,7 +127,7 @@
   /* 8 列：行号 | ours | 中缝 | 行号 | 结果 | 中缝 | 行号 | theirs */
   .colhead, .region .grid {
     display: grid;
-    grid-template-columns: 44px minmax(0,1fr) 26px 44px minmax(0,1fr) 26px 44px minmax(0,1fr);
+    grid-template-columns: 44px minmax(0,1fr) 32px 44px minmax(0,1fr) 32px 44px minmax(0,1fr);
   }
   .colhead {
     position: sticky; top: 0; z-index: 6; background: #fbfbfd; border-bottom: 1px solid var(--line);
@@ -162,9 +162,9 @@
   .seam { position: relative; background: #fafbfc; border-right: 1px solid var(--line); }
   .seam .band { position: absolute; left: 0; right: 0; top: 0; bottom: 0; opacity: .9; }
   .seam .arrow {
-    position: absolute; top: 1px; left: 2px; width: 22px; height: 22px; padding: 0;
-    display: none; place-items: center; border-radius: 6px;
-    font-size: 15px; line-height: 1; font-weight: 600;
+    position: absolute; top: 1px; left: 2px; width: 28px; height: 28px; padding: 0;
+    display: none; place-items: center; border-radius: 7px;
+    font-size: 20px; line-height: 1; font-weight: 600;
     border: 1px solid #cfd5dd; background: #fff; color: #374151; cursor: pointer; z-index: 3;
     box-shadow: 0 1px 2px rgba(16,24,40,.08);
   }
@@ -172,7 +172,7 @@
   .seam.left .arrow:hover { transform: translateX(1px); }
   .seam.right .arrow:hover { transform: translateX(-1px); }
   .seam .ai-tag {
-    position: absolute; top: 26px; left: 4px; font-size: 8.5px; line-height: 12px;
+    position: absolute; top: 32px; left: 6px; font-size: 8.5px; line-height: 12px;
     padding: 0 2px; border-radius: 3px; background: #f3ecff; color: #6d28d9;
     border: 1px solid #e2d4ff; font-family: -apple-system, sans-serif; pointer-events: none;
   }
@@ -188,9 +188,9 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .seam .donemark {
-    position: absolute; top: 1px; left: 2px; width: 22px; height: 22px;
+    position: absolute; top: 1px; left: 2px; width: 28px; height: 28px;
     display: grid; place-items: center; color: #15803d;
-    font-size: 12px; line-height: 1; font-weight: 700;
+    font-size: 14px; line-height: 1; font-weight: 700;
     pointer-events: none; opacity: .85; background: #f2fbf5;
     border: 1px solid #cdebd8; border-radius: 6px;
   }
