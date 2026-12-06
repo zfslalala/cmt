@@ -27,6 +27,8 @@ func Default() Config {
 		APIBase:     DefaultAPIBase,
 		Model:       DefaultModel,
 		Temperature: 0.7,
-		MaxTokens:   1000,
+		// 默认不限制输出长度：推理型模型若被显式上限截断，content 会整段为空。
+		// 需要限制时在 qg.hjson 的 cmt.maxTokens 里配置。
+		MaxTokens: 0,
 	}
 }

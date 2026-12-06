@@ -28,6 +28,11 @@ type Cmt struct {
 	APIKey string `json:"apiKey"`
 	APIUrl string `json:"apiUrl"`
 	Model  string `json:"model"`
+	// MaxTokens 可选：输出长度上限。留空（0）表示不下发，由服务端决定。
+	MaxTokens int `json:"maxTokens"`
+	// ReasoningEffort 可选：high / medium / minimal。留空表示按服务端默认。
+	// 推理型模型在合并大冲突时可能思考很久，设成 minimal 能明显降低首字延迟。
+	ReasoningEffort string `json:"reasoningEffort"`
 }
 
 // Entry 是单个分支的构建触发配置。
@@ -138,6 +143,9 @@ func (c *Config) LLMConfig() config.Config {
 	}
 	if c.Cmt.Model != "" {
 		cfg.Model = c.Cmt.Model
+	}
+	if c.Cmt.MaxTokens > 0 {
+		cfg.MaxTokens = c.Cmt.MaxTokens
 	}
 	return cfg
 }

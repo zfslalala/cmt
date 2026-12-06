@@ -145,6 +145,8 @@ qg completion fish > ~/.config/fish/completions/qg.fish
     apiKey: your-api-key                  // 必填，AI 功能用
     apiUrl: https://api.openai.com/v1     // 可选
     model: gpt-4o-mini                    // 可选
+    reasoningEffort: minimal              // 可选：推理强度（high/medium/minimal），见下
+    // maxTokens: 8000                    // 可选：输出上限；不写则不下发，由服务端决定
   }
 
   builds: {                               // qg gmt -b 时按目标分支执行
@@ -156,6 +158,9 @@ qg completion fish > ~/.config/fish/completions/qg.fish
 ```
 
 - `apiUrl` 含 `anthropic` 时走 Anthropic Messages API，其余按 OpenAI 协议调用；
+- 默认**不下发 `max_tokens`**：推理型模型如果被显式上限截断，content 会整段为空。需要限制输出时再配 `cmt.maxTokens`；
+- `cmt.reasoningEffort` 控制模型"思考多久"：推理型模型（如 deepSeek 推理版）默认会先长时间推理、最后才输出结果；设成 `minimal` 后，冲突合并的首字延迟从 ~38s 降到 ~10s（代价是思考更浅，复杂冲突准确率可能略降）。留空 = 服务端默认；
+- 冲突合并使用**一次整批请求**（所有冲突文件打包），结果回来只回填还没决定的块；`QG_AI_REASONING=minimal` 可临时压低推理强度；
 - 没有 `qg.hjson` 或缺 `cmt.apiKey`：`qg cmt` 报错，其它命令不受影响（冲突界面照常可用，只是不调 AI）。
 
 ### 环境变量

@@ -49,21 +49,30 @@ func Run(ctx context.Context, dir string, opts Options) error {
 		session.SetAIState("running")
 		go func() {
 			started := time.Now()
-			var results map[string][]string
+			applied := 0
 			var aiErr error
+			mode := "整批"
+
+			var results map[string][]string
 			if os.Getenv("QG_AI_PARALLEL") == "1" {
+				mode = "并发"
 				results, aiErr = resolve.ResolveAllParallel(context.Background(), client, session.Files, aiCfg, 3)
 			} else {
 				results, aiErr = resolve.ResolveAll(context.Background(), client, session.Files, aiCfg)
 			}
-			if aiErr != nil {
+			if aiErr == nil {
+				applied = session.ApplyAI(results)
+			}
+
+			if aiErr != nil && applied == 0 {
 				session.SetAIFailed(aiErr.Error())
 				fmt.Fprintf(os.Stderr, "⚠ 后台 AI 合并失败：%v\n  可以在界面上手动选边，或点「重新合并未决冲突」重试。\n", aiErr)
 				return
 			}
-			applied := session.ApplyAI(results)
 			session.SetAIResult(applied, session.ConflictCount(), time.Since(started).Milliseconds(), aiCfg.Model)
-			fmt.Printf("✓ 后台 AI 合并完成：%d 处冲突（1 次请求，%s）\n", applied, time.Since(started).Round(time.Millisecond))
+			if aiErr == nil {
+				fmt.Printf("✓ 后台 AI 合并完成：%d 处冲突（%s，%s）\n", applied, mode, time.Since(started).Round(time.Millisecond))
+			}
 		}()
 	}
 
@@ -116,6 +125,12 @@ func Client(opts Options) (*llm.Client, resolve.AIConfig) {
 		llmCfg.Model = opts.Model
 	}
 	cfg.Model = llmCfg.Model
+	cfg.MaxTokens = llmCfg.MaxTokens
+	// 推理强度：qg.hjson 的 cmt.reasoningEffort，环境变量优先（方便临时提速）
+	cfg.ReasoningEffort = strings.TrimSpace(projectCfg.Cmt.ReasoningEffort)
+	if v := strings.TrimSpace(os.Getenv("QG_AI_REASONING")); v != "" {
+		cfg.ReasoningEffort = v
+	}
 	return llm.NewClient(&llmCfg), cfg
 }
 

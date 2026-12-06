@@ -218,8 +218,12 @@ func TestLLMConfigFillsDefaultsForMissingFields(t *testing.T) {
 	if got.APIBase != config.DefaultAPIBase || got.Model != config.DefaultModel {
 		t.Fatalf("期望补齐默认值，实际 %+v", got)
 	}
-	if got.Temperature != 0.7 || got.MaxTokens != 1000 {
-		t.Fatalf("默认温度/最大 token 不符: %+v", got)
+	if got.Temperature != 0.7 {
+		t.Fatalf("默认温度不符: %+v", got)
+	}
+	// 默认不下发 max_tokens（0），避免推理型模型被截断
+	if got.MaxTokens != 0 {
+		t.Fatalf("默认 MaxTokens 应为 0，实际 %+v", got)
 	}
 }
 

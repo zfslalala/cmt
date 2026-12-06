@@ -161,9 +161,6 @@ func ResolveAll(ctx context.Context, client *llm.Client, files []*FileState, cfg
 
 	zero := 0.0
 	maxTokens := cfg.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 8000
-	}
 	// 上游偶发 TLS 断连，重试两次（指数退避）；鉴权/参数错误不重试。
 	var text string
 	var lastErr error
@@ -171,6 +168,7 @@ func ResolveAll(ctx context.Context, client *llm.Client, files []*FileState, cfg
 		text, lastErr = client.ChatWithOptions(reqCtx, systemPrompt, string(body), llm.Options{
 			Temperature:     &zero,
 			MaxTokens:       maxTokens,
+			NoMaxTokens:     maxTokens <= 0,
 			ReasoningEffort: cfg.ReasoningEffort,
 		})
 		if lastErr == nil {

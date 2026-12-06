@@ -54,8 +54,11 @@ type ChatRequest struct {
 
 // Options 覆盖单次调用的采样参数；零值表示沿用 Client 的配置。
 type Options struct {
-	Temperature     *float64
-	MaxTokens       int
+	Temperature *float64
+	MaxTokens   int
+	// NoMaxTokens 为 true 时不下发 max_tokens，交给服务端默认值
+	// （推理型模型用默认配额时，显式上限容易被推理吃光导致 content 为空）。
+	NoMaxTokens     bool
 	ReasoningEffort string
 }
 
@@ -98,7 +101,9 @@ func (c *Client) ChatWithOptions(ctx context.Context, systemPrompt, userPrompt s
 		temperature = *opts.Temperature
 	}
 	maxTokens := c.config.MaxTokens
-	if opts.MaxTokens > 0 {
+	if opts.NoMaxTokens {
+		maxTokens = 0
+	} else if opts.MaxTokens > 0 {
 		maxTokens = opts.MaxTokens
 	}
 	if c.isAnthropicAPI() {
