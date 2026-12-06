@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"bytes"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -49,6 +50,7 @@ func Build(dir string) (*Session, error) {
 			Lang:        languageOf(cf.Path),
 			Manual:      cf.Manual,
 			Reason:      cf.Reason,
+			CRLF:        usesCRLF(cf.OursContent, cf.BaseContent, cf.TheirsContent),
 			Base:        SplitLines(cf.BaseContent),
 			Ours:        SplitLines(cf.OursContent),
 			Theirs:      SplitLines(cf.TheirsContent),
@@ -143,4 +145,14 @@ func languageOf(path string) string {
 	default:
 		return ""
 	}
+}
+
+// usesCRLF 判断原文件是否使用 Windows 换行；优先看 ours（目标分支）。
+func usesCRLF(contents ...[]byte) bool {
+	for _, content := range contents {
+		if len(content) > 0 {
+			return bytes.Contains(content, []byte("\r\n"))
+		}
+	}
+	return false
 }

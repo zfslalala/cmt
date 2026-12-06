@@ -389,10 +389,20 @@ func SplitLines(content []byte) []string {
 
 // JoinLines 把行数组还原成文件内容（以换行结尾）。
 func JoinLines(lines []string) []byte {
+	return JoinLinesEOL(lines, false)
+}
+
+// JoinLinesEOL 按指定换行风格还原文件内容：
+// Windows 仓库里的 CRLF 文件如果写成 LF，会产生"整文件被改动"的 diff。
+func JoinLinesEOL(lines []string, crlf bool) []byte {
 	if len(lines) == 0 {
 		return nil
 	}
-	return []byte(strings.Join(lines, "\n") + "\n")
+	eol := "\n"
+	if crlf {
+		eol = "\r\n"
+	}
+	return []byte(strings.Join(lines, eol) + eol)
 }
 
 // MarshalSegments 便于测试/调试时输出分段。

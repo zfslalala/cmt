@@ -6,7 +6,7 @@ import (
 
 // writeFile 把合并结果写回工作区并暂存（git add）。
 func (s *Session) writeFile(f *FileState, lines []string) error {
-	if err := git.WriteWorkingFile(s.Dir, f.Path, JoinLines(lines)); err != nil {
+	if err := git.WriteWorkingFile(s.Dir, f.Path, JoinLinesEOL(lines, f.CRLF)); err != nil {
 		return err
 	}
 	return git.StageFile(s.Dir, f.Path)

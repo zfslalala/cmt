@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/zfslalala/cmt/internal/fsx"
 )
 
 // NoteContent 描述工作树专属说明文件的内容。
@@ -196,5 +198,5 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temp, path)
+	return fsx.ReplaceFile(temp, path)
 }

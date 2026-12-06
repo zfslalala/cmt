@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/zfslalala/cmt/internal/fsx"
 )
 
 // DSHHome 返回 DSH 的配置根目录：DSH_HOME 优先，否则 ~/.dsh。
@@ -130,8 +132,12 @@ func linkIfAbsentOrDangling(src, dst string, layout *Layout) error {
 		}
 	}
 
-	if err := os.Symlink(src, dst); err != nil {
+	mode, err := fsx.Link(src, dst)
+	if err != nil {
 		return fmt.Errorf("创建全局链接失败: %w", err)
+	}
+	if mode != fsx.ModeSymlink {
+		layout.Warnings = append(layout.Warnings, fmt.Sprintf("%s 以 %s 方式接入：源更新后需重新执行 qg kb attach", dst, mode))
 	}
 
 	return nil
@@ -162,8 +168,12 @@ func linkIfAbsentEmptyOrDangling(src, dst string, layout *Layout) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fmt.Errorf("创建目录失败: %w", err)
 	}
-	if err := os.Symlink(src, dst); err != nil {
+	mode, err := fsx.Link(src, dst)
+	if err != nil {
 		return fmt.Errorf("创建全局链接失败: %w", err)
+	}
+	if mode != fsx.ModeSymlink {
+		layout.Warnings = append(layout.Warnings, fmt.Sprintf("%s 以 %s 方式接入：源更新后需重新执行 qg kb attach", dst, mode))
 	}
 	return nil
 }

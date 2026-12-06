@@ -38,6 +38,9 @@ type FileState struct {
 	Manual bool   `json:"manual,omitempty"`
 	Reason string `json:"reason,omitempty"`
 
+	// CRLF 表示原文件使用 Windows 换行，写回时保持同样的风格。
+	CRLF bool `json:"crlf,omitempty"`
+
 	Base   []string  `json:"base"`
 	Ours   []string  `json:"ours"`
 	Theirs []string  `json:"theirs"`

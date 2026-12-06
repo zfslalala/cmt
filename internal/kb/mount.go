@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/zfslalala/cmt/internal/fsx"
 	"github.com/zfslalala/cmt/internal/git"
 )
 
@@ -178,11 +179,11 @@ func synthesize(layout *Layout) error {
 		return fmt.Errorf("创建技能目录失败: %w", err)
 	}
 
-	if err := linkSkills(filepath.Join(layout.Base, "skills"), skills); err != nil {
+	if err := linkSkills(filepath.Join(layout.Base, "skills"), skills, layout); err != nil {
 		return err
 	}
 	// 分支技能后链接，同名的覆盖基座。
-	if err := linkSkills(filepath.Join(layout.Branch, "skills"), skills); err != nil {
+	if err := linkSkills(filepath.Join(layout.Branch, "skills"), skills, layout); err != nil {
 		return err
 	}
 
@@ -233,7 +234,7 @@ func isManagedSynthesis(dsh string) bool {
 }
 
 // linkSkills 把 srcDir 下的每个技能目录链接进 dstDir，同名先移除。
-func linkSkills(srcDir, dstDir string) error {
+func linkSkills(srcDir, dstDir string, layout *Layout) error {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -251,8 +252,13 @@ func linkSkills(srcDir, dstDir string) error {
 		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("替换技能链接失败: %w", err)
 		}
-		if err := os.Symlink(filepath.Join(srcDir, entry.Name()), dst); err != nil {
+		mode, err := fsx.Link(filepath.Join(srcDir, entry.Name()), dst)
+		if err != nil {
 			return fmt.Errorf("创建技能链接失败: %w", err)
+		}
+		if mode != fsx.ModeSymlink {
+			layout.Warnings = append(layout.Warnings,
+				fmt.Sprintf("%s 以 %s 方式接入：源更新后需重新执行 qg kb attach", dst, mode))
 		}
 	}
 
@@ -275,8 +281,12 @@ func linkPath(src, dst string, layout *Layout) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fmt.Errorf("创建目录失败: %w", err)
 	}
-	if err := os.Symlink(src, dst); err != nil {
+	mode, err := fsx.Link(src, dst)
+	if err != nil {
 		return fmt.Errorf("创建符号链接失败: %w", err)
+	}
+	if mode != fsx.ModeSymlink {
+		layout.Warnings = append(layout.Warnings, fmt.Sprintf("%s 以 %s 方式接入：源更新后需重新执行 qg kb attach", dst, mode))
 	}
 
 	return nil
