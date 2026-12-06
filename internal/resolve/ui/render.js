@@ -274,15 +274,27 @@ export function renderHScroll(f) {
     document.documentElement.style.setProperty("--hx", "0px");
     return;
   }
-  let longest = 0;
-  const scan = arr => { if (arr) for (const line of arr) if (line.length > longest) longest = line.length; };
+  let longestLine = "";
+  const scan = arr => {
+    if (!arr) return;
+    for (const line of arr) if (line.length > longestLine.length) longestLine = line;
+  };
   scan(f.ours);
   scan(f.theirs);
   if (f.resolutions) Object.values(f.resolutions).forEach(r => scan(r.lines || []));
-  const content = longest * charWidth() + 40;
-  const viewport = bar.clientWidth || 800;
-  inner.style.width = Math.max(content, viewport) + "px";
-  bar.hidden = content <= viewport + 2;
+
+  // 三栏各占约 1/3 宽，真正能显示多少字取决于"单个代码列"的宽度，
+  // 而不是整条滚动条的宽度——这是之前滚动条不出现的根因。
+  const sample = document.querySelector(".cell.ours") || document.querySelector(".cell.result");
+  // clientWidth 含左右各 8px padding，文本可用宽度要减去
+  const available = sample ? Math.max(60, sample.clientWidth - 16) : 280;
+  const textWidth = measureTextWidth(longestLine, true);
+  const maxShift = Math.max(0, Math.ceil(textWidth - available) + 8);
+
+  const barWidth = bar.clientWidth || document.querySelector("section").clientWidth || 800;
+  inner.style.width = (barWidth + maxShift) + "px";
+  // 只溢出几个像素时不值得出现滚动条
+  bar.hidden = maxShift <= 30;
   bar.scrollLeft = 0;
   document.documentElement.style.setProperty("--hx", "0px");
 }
@@ -448,23 +460,30 @@ export function renderConflictBar(f) {
    抽屉：按「待解决 / 已解决」分组
    ===================================================================== */
 
-// 单字符宽度（等宽字体），用于估算侧栏与代码内容的像素宽度。
-let _charW = 0;
-function charWidth() {
-  if (_charW) return _charW;
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  ctx.font = '12.5px ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
-  _charW = Math.max(1, ctx.measureText("0000000000").width / 10);
-  return _charW;
+// 用隐藏元素按实际字体测量文本宽度（比按字符数估算准，能覆盖中文和 tab）。
+let _measureEl = null;
+function measureTextWidth(text, mono) {
+  if (!_measureEl) {
+    _measureEl = document.createElement("span");
+    _measureEl.style.cssText =
+      "position:absolute;visibility:hidden;white-space:pre;left:-99999px;top:0;font-size:12.5px;tab-size:8";
+    document.body.appendChild(_measureEl);
+  }
+  _measureEl.style.fontFamily = mono
+    ? 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace'
+    : "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif";
+  _measureEl.textContent = text;
+  return _measureEl.getBoundingClientRect().width;
 }
 
 /** 侧栏宽度按最长路径自适应，并夹在 [190, 340] 之间；超出用省略号，不出现横向滚动条。 */
 function fitSidebarWidth() {
-  const cw = charWidth();
   let longest = 0;
-  state.files.forEach(f => { longest = Math.max(longest, (f.path || "").length); });
-  const width = Math.min(340, Math.max(190, Math.round(longest * cw + 64)));
+  state.files.forEach(f => {
+    longest = Math.max(longest, measureTextWidth(f.path || "", true));
+  });
+  const cap = Math.min(420, Math.round(innerWidth * 0.38));
+  const width = Math.min(cap, Math.max(190, Math.round(longest + 64)));
   document.documentElement.style.setProperty("--sidebar-w", width + "px");
 }
 
