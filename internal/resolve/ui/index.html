@@ -22,10 +22,7 @@
   </span>
 </div>
 
-<header class="glass-bar">
-  <button class="drawer-btn" data-act="toggle-float" title="显示/隐藏冲突文件（Cmd/Ctrl+Shift+F）">
-    ☰ 冲突文件 <span class="badge" id="drawerBadge">0</span>
-  </button>
+<header>
   <div class="brand">qg resolve</div>
   <span class="tag ours" id="tagOurs">ours</span>
   <span class="tag theirs" id="tagTheirs">theirs</span>
@@ -34,18 +31,11 @@
 </header>
 <div class="progressbar"><i id="barDone" style="width:0%"></i><b id="barTodo" style="width:0%"></b></div>
 
-<aside class="float glass" id="float">
-  <div class="float-head" id="floatHead">
-    <span>冲突文件</span>
-    <span class="hint" id="floatHint">可拖动</span>
-    <div class="spacer" style="flex:1"></div>
-    <button type="button" class="float-close" data-act="toggle-float-close"
-            title="关闭（Esc）">✕</button>
-  </div>
-  <div class="float-body" id="filelist"></div>
-</aside>
-
 <main>
+  <aside class="sidebar">
+    <div class="sidebar-head">冲突文件</div>
+    <div class="sidebar-body" id="filelist"></div>
+  </aside>
   <section>
     <div class="toolbar" id="toolbar"></div>
     <div id="aibar-slot"></div>
@@ -54,7 +44,7 @@
   </section>
 </main>
 
-<div class="fab glass" id="fab" aria-label="文件操作"></div>
+<div class="fab" id="fab" aria-label="文件操作"></div>
 <div class="toast" id="toast"></div>
 
 <script type="module" src="main.js"></script>

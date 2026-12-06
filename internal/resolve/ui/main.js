@@ -1,6 +1,6 @@
 // qg resolve UI · main.js（入口：事件绑定 + 启动）
 import { $, toast } from "./dom.js";
-import { acceptAll, acceptFile, bulk, clearOverride, closeNow, decideManual, finish, goFile, initFloatDrag, jumpSeg, navSeg, navUnresolved, pickSeg, redo, rejectFile, reopenFile, resetAll, resolve, resolveSide, skipFile, snapshot, stayHere, toggleFloat, toggleFold, toggleWrap, undo } from "./actions.js";
+import { acceptAll, acceptFile, bulk, clearOverride, closeNow, decideManual, finish, goFile, jumpSeg, navSeg, navUnresolved, pickSeg, redo, rejectFile, reopenFile, resetAll, resolve, resolveSide, skipFile, snapshot, stayHere, toggleFold, toggleWrap, undo } from "./actions.js";
 import { SESSION, currentFile, state } from "./state.js";
 import { renderActions, renderToolbar } from "./render.js";
 import { loadState, runAI, startAIPoll } from "./api.js";
@@ -14,7 +14,6 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
-  if (mod && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); toggleFloat(); return; }
   if (e.target.isContentEditable) { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } return; }
   if (state.index >= state.files.length) return;
   if (e.key === "Enter") { e.preventDefault(); acceptFile(); }
@@ -34,7 +33,6 @@ document.addEventListener("keydown", e => {
   }
   else if (e.key === "ArrowRight") goFile(Math.min(state.index + 1, state.files.length - 1));
   else if (e.key === "ArrowLeft") goFile(Math.max(state.index - 1, 0));
-  else if (e.key === "Escape") toggleFloat(false);
 });
 
 /* =========================================================================
@@ -65,8 +63,6 @@ export const ACTIONS = {
   "finish":         el => finish(el.dataset.ok === "true"),
   "stay-here":      () => stayHere(),
   "close-now":      () => closeNow(),
-  "toggle-float-close": () => toggleFloat(false),
-  "toggle-float":   () => toggleFloat(),
 };
 
 document.addEventListener("click", e => {
@@ -78,16 +74,6 @@ document.addEventListener("click", e => {
   e.stopPropagation();
   fn(el);
 });
-
-/* 液态玻璃：把指针位置写进 --mx/--my，驱动镜面高光 */
-document.addEventListener("pointermove", e => {
-  const el = e.target && e.target.closest ? e.target.closest(".glass") : null;
-  if (!el) return;
-  const r = el.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  el.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100).toFixed(1) + "%");
-  el.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100).toFixed(1) + "%");
-}, { passive: true });
 
 /* 结果区编辑（事件委托，跨渲染存活） */
 $("panes").addEventListener("input", e => {
@@ -113,7 +99,6 @@ $("panes").addEventListener("input", e => {
 /* =====================================================================
    启动
    ===================================================================== */
-initFloatDrag();
 loadState().then(() => {
   const pending = state.files.filter(f => f.status === "pending").length;
   if (!pending) return;

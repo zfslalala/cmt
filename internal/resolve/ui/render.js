@@ -22,7 +22,9 @@ const WINDOW_THRESHOLD = 800; // 超过这么多行才启用
 const WINDOW_MARGIN = 120;    // 离窗口边缘多少行时重渲染
 
 function shouldWindow(seg, rows) {
-  return !state.wrap && seg.kind === "ctx" && rows > WINDOW_THRESHOLD;
+  // 冲突块通常很小，且每行可编辑，保持整段渲染；
+  // 其余大段（未变更上下文、自动并入的 ours/theirs）都走窗口化。
+  return !state.wrap && seg.kind !== "conflict" && rows > WINDOW_THRESHOLD;
 }
 
 function spacer(rows) {
@@ -426,9 +428,6 @@ export function renderConflictBar(f) {
 export function renderSidebar() {
   const todo = [], done = [];
   state.files.forEach((f, i) => (mustResolve(f) ? todo : done).push({ f, i }));
-  const badge = $("drawerBadge");
-  badge.textContent = todo.length || "";
-  badge.style.display = todo.length ? "" : "none";
 
   const item = ({ f, i }) => {
     const n = Object.keys(f.resolutions).length, un = unresolvedCount(f);

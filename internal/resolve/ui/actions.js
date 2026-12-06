@@ -42,48 +42,6 @@ export function redo() {
   toast(`已重做：${entry.label}`);
 }
 
-export function toggleFloat(force) {
-  const el = $("float");
-  if (!el) return;
-  const open = force === undefined ? !el.classList.contains("open") : force;
-  el.classList.toggle("open", open);
-}
-
-/* 悬浮窗拖拽：按住标题栏移动，位置记在 state.floatPos */
-
-export function initFloatDrag() {
-  const el = $("float"), head = $("floatHead");
-  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
-  head.addEventListener("pointerdown", e => {
-    // 点在按钮（关闭/其它控件）上时不要启动拖拽，也不要抢指针，
-    // 否则 setPointerCapture 会把随后的事件重定向到标题栏，按钮的点击就丢了。
-    if (e.target.closest("button")) return;
-    dragging = true;
-    sx = e.clientX; sy = e.clientY;
-    const r = el.getBoundingClientRect();
-    ox = r.left; oy = r.top;
-    el.style.bottom = "auto";
-    el.style.top = r.top + "px";
-    try { head.setPointerCapture(e.pointerId); } catch (_) {}
-    el.style.transition = "none";
-  });
-  head.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    const x = Math.min(Math.max(0, ox + (e.clientX - sx)), innerWidth - el.offsetWidth - 4);
-    const y = Math.min(Math.max(0, oy + (e.clientY - sy)), innerHeight - 60);
-    el.style.left = x + "px";
-    el.style.top = y + "px";
-    el.style.bottom = "auto";
-  });
-  const endDrag = e => {
-    dragging = false;
-    try { head.releasePointerCapture(e.pointerId); } catch (_) {}
-    el.style.transition = "";
-  };
-  head.addEventListener("pointerup", endDrag);
-  head.addEventListener("pointercancel", endDrag);
-}
-
 /* =====================================================================
    分段行数 / 行内容
    ===================================================================== */
@@ -359,7 +317,7 @@ export function showDone() {
   wrap.className = "done";
   wrap.id = "done";
   wrap.innerHTML = `
-    <div class="done-card glass">
+    <div class="done-card">
       <div class="done-check">✓</div>
       <h1>冲突都解决了</h1>
       <div class="sub">${state.files.length} 个文件已写入合并结果并暂存（git add）</div>
