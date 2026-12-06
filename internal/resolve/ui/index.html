@@ -32,8 +32,12 @@
 <div class="progressbar"><i id="barDone" style="width:0%"></i><b id="barTodo" style="width:0%"></b></div>
 
 <main>
-  <aside class="sidebar">
-    <div class="sidebar-head">冲突文件</div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <span class="sidebar-title">冲突文件</span>
+      <button type="button" class="sidebar-toggle" data-act="toggle-sidebar"
+              title="收起侧边栏（Cmd/Ctrl+B）">‹</button>
+    </div>
     <div class="sidebar-body" id="filelist"></div>
   </aside>
   <section>
@@ -41,6 +45,7 @@
     <div id="aibar-slot"></div>
     <div id="cbar-slot"></div>
     <div class="panes" id="panes"></div>
+    <div class="hscroll" id="hscroll" hidden><div class="hscroll-inner" id="hscrollInner"></div></div>
   </section>
 </main>
 

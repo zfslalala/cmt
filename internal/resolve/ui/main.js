@@ -1,6 +1,6 @@
 // qg resolve UI · main.js（入口：事件绑定 + 启动）
 import { $, toast } from "./dom.js";
-import { acceptAll, acceptFile, bulk, clearOverride, closeNow, decideManual, finish, goFile, jumpSeg, navSeg, navUnresolved, pickSeg, redo, rejectFile, reopenFile, resetAll, resolve, resolveSide, skipFile, snapshot, stayHere, toggleFold, toggleWrap, undo } from "./actions.js";
+import { acceptAll, acceptFile, applySidebarState, bulk, clearOverride, closeNow, decideManual, finish, goFile, jumpSeg, navSeg, navUnresolved, pickSeg, redo, rejectFile, reopenFile, resetAll, resolve, resolveSide, skipFile, snapshot, stayHere, toggleFold, toggleSidebar, toggleWrap, undo } from "./actions.js";
 import { SESSION, currentFile, state } from "./state.js";
 import { renderActions, renderToolbar } from "./render.js";
 import { loadState, runAI, startAIPoll } from "./api.js";
@@ -22,6 +22,7 @@ document.addEventListener("keydown", e => {
   else if (e.key.toLowerCase() === "a") acceptAll();
   else if (e.key === "]") navSeg(1);
   else if (e.key === "[") navSeg(-1);
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "b") { e.preventDefault(); toggleSidebar(); return; }
   else if (e.key.toLowerCase() === "n") navUnresolved(1);
   else if (e.key.toLowerCase() === "p") navUnresolved(-1);
   else if (e.key === "1" || e.key === "2") {
@@ -57,6 +58,7 @@ export const ACTIONS = {
   "nav-unresolved": el => navUnresolved(Number(el.dataset.step)),
   "jump":           el => jumpSeg(Number(el.dataset.seg)),
   "toggle-fold":    () => toggleFold(),
+  "toggle-sidebar": () => toggleSidebar(),
   "toggle-wrap":    () => toggleWrap(),
   "run-ai":         () => runAI(),
   "reset-all":      () => resetAll(),
@@ -96,9 +98,34 @@ $("panes").addEventListener("input", e => {
   renderActions();
 });
 
+/* 代码区横向滚动：三栏共用 --hx，行号不参与平移 */
+const hbar = document.getElementById("hscroll");
+if (hbar) {
+  hbar.addEventListener("scroll", () => {
+    document.documentElement.style.setProperty("--hx", hbar.scrollLeft + "px");
+  }, { passive: true });
+}
+
+// Shift+滚轮 / 触控板横向滑动，在代码区也走同一条横向滚动条
+const paneArea = document.getElementById("panes");
+if (paneArea && hbar) {
+  paneArea.addEventListener("wheel", e => {
+    if (hbar.hidden) return;
+    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (!e.shiftKey && !horizontal) return;
+    e.preventDefault();
+    hbar.scrollLeft += e.shiftKey ? e.deltaY : e.deltaX;
+  }, { passive: false });
+}
+
 /* =====================================================================
    启动
    ===================================================================== */
+try {
+  state.sidebarCollapsed = localStorage.getItem("qg.sidebarCollapsed") === "1";
+} catch (_) {}
+applySidebarState();
+
 loadState().then(() => {
   const pending = state.files.filter(f => f.status === "pending").length;
   if (!pending) return;

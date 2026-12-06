@@ -46,8 +46,8 @@ section {
 
 /* 冲突文件侧边栏：常驻，不悬浮 */
 .sidebar {
-  flex: 0 0 232px;
-  width: 232px;
+  flex: 0 0 var(--sidebar-w, 232px);
+  width: var(--sidebar-w, 232px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -56,7 +56,10 @@ section {
 }
 
 .sidebar-head {
-  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 8px 12px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
@@ -64,8 +67,41 @@ section {
   flex: 0 0 auto;
 }
 
+.sidebar-title {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sidebar-toggle {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* 收起后只留一条窄栏和展开按钮，三栏拿回整宽 */
+.sidebar.collapsed {
+  width: 34px;
+  flex-basis: 34px;
+}
+
+.sidebar.collapsed .sidebar-title,
+.sidebar.collapsed .sidebar-body {
+  display: none;
+}
+
+.sidebar.collapsed .sidebar-head {
+  justify-content: center;
+  padding: 8px 0;
+}
+
 .sidebar-body {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 8px;
   flex: 1 1 auto;
 }
@@ -1246,4 +1282,27 @@ button:focus-visible {
 
 .summary .srow {
   border-radius: var(--radius-md);
+}
+
+/* =========================================================================
+   代码区横向滚动：一条滚动条驱动三栏同步平移（行号固定不动）
+   ========================================================================= */
+.hscroll {
+  flex: 0 0 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #f6f7f9;
+  border-top: 1px solid var(--line);
+}
+
+.hscroll-inner {
+  height: 1px;
+}
+
+body:not(.wrap) .cell {
+  text-indent: calc(-1 * var(--hx, 0px));
+}
+
+body.wrap .hscroll {
+  display: none;
 }

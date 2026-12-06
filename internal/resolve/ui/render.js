@@ -234,6 +234,7 @@ export function renderPanes() {
   renderRail(f);
   alignRows();
   attachVirtualScroll(f);
+  renderHScroll(f);
   // 逐格读 scrollWidth 会强制同步布局；大文件里这是主要卡顿来源，直接跳过。
   const cells = panes.querySelectorAll(".cell");
   if (cells.length <= maxMeasuredCells) {
@@ -262,6 +263,28 @@ export function alignRows() {
       cells.forEach(c => { c.style.minHeight = h + "px"; });
     }
   });
+}
+
+/** 估算文件里最长一行，撑开横向滚动条；三栏共用同一个偏移，行号不动。 */
+export function renderHScroll(f) {
+  const bar = $("hscroll"), inner = $("hscrollInner");
+  if (!bar || !inner) return;
+  if (state.wrap) {
+    bar.hidden = true;
+    document.documentElement.style.setProperty("--hx", "0px");
+    return;
+  }
+  let longest = 0;
+  const scan = arr => { if (arr) for (const line of arr) if (line.length > longest) longest = line.length; };
+  scan(f.ours);
+  scan(f.theirs);
+  if (f.resolutions) Object.values(f.resolutions).forEach(r => scan(r.lines || []));
+  const content = longest * charWidth() + 40;
+  const viewport = bar.clientWidth || 800;
+  inner.style.width = Math.max(content, viewport) + "px";
+  bar.hidden = content <= viewport + 2;
+  bar.scrollLeft = 0;
+  document.documentElement.style.setProperty("--hx", "0px");
 }
 
 export function renderRail(f) {
@@ -425,6 +448,26 @@ export function renderConflictBar(f) {
    抽屉：按「待解决 / 已解决」分组
    ===================================================================== */
 
+// 单字符宽度（等宽字体），用于估算侧栏与代码内容的像素宽度。
+let _charW = 0;
+function charWidth() {
+  if (_charW) return _charW;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.font = '12.5px ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
+  _charW = Math.max(1, ctx.measureText("0000000000").width / 10);
+  return _charW;
+}
+
+/** 侧栏宽度按最长路径自适应，并夹在 [190, 340] 之间；超出用省略号，不出现横向滚动条。 */
+function fitSidebarWidth() {
+  const cw = charWidth();
+  let longest = 0;
+  state.files.forEach(f => { longest = Math.max(longest, (f.path || "").length); });
+  const width = Math.min(340, Math.max(190, Math.round(longest * cw + 64)));
+  document.documentElement.style.setProperty("--sidebar-w", width + "px");
+}
+
 export function renderSidebar() {
   const todo = [], done = [];
   state.files.forEach((f, i) => (mustResolve(f) ? todo : done).push({ f, i }));
@@ -443,6 +486,7 @@ export function renderSidebar() {
     </div>`;
   };
 
+  fitSidebarWidth();
   $("filelist").innerHTML = `
     <div class="grp todo">待解决 <span class="cnt">${todo.length}</span></div>
     ${todo.length ? todo.map(item).join("") : `<div style="padding:4px 8px;color:#9aa1ab;font-size:11.5px">没有待解决的冲突</div>`}

@@ -104,6 +104,27 @@ export function bulk(how) {
 // 超过这个行数不再展开全文：整篇渲染 + 布局会让主线程阻塞很久。
 const maxExpandRows = 1_000_000;
 
+/** 侧边栏收起/展开；状态记在 localStorage，下次打开沿用。 */
+export function toggleSidebar() {
+  state.sidebarCollapsed = !state.sidebarCollapsed;
+  applySidebarState();
+  try {
+    localStorage.setItem("qg.sidebarCollapsed", state.sidebarCollapsed ? "1" : "0");
+  } catch (_) {}
+}
+
+/** 把 state.sidebarCollapsed 同步到 DOM。 */
+export function applySidebarState() {
+  const el = $("sidebar");
+  if (!el) return;
+  el.classList.toggle("collapsed", state.sidebarCollapsed);
+  const btn = el.querySelector(".sidebar-toggle");
+  if (btn) {
+    btn.textContent = state.sidebarCollapsed ? "›" : "‹";
+    btn.title = state.sidebarCollapsed ? "展开侧边栏（Cmd/Ctrl+B）" : "收起侧边栏（Cmd/Ctrl+B）";
+  }
+}
+
 export function toggleFold() {
   if (state.foldContext) {
     const f = currentFile();
