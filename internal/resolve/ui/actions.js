@@ -256,7 +256,9 @@ export function skipFile() {
 }
 
 export function advance() {
-  const next = state.files.findIndex(f => f.status === "pending");
+  // 先找当前文件之后的 pending；没有才回退到前面（之前总是跳回第一个，容易来回跳）
+  let next = state.files.findIndex((f, i) => i > state.index && f.status === "pending");
+  if (next === -1) next = state.files.findIndex(f => f.status === "pending");
   state.index = next === -1 ? state.files.length : next;
   state.activeSeg = null;
   render();

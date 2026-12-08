@@ -1,5 +1,5 @@
 // qg resolve UI · render.js
-import { $, esc } from "./dom.js";
+import { $, esc, showFatal } from "./dom.js";
 import { AI, SESSION, buildBatch, buildPieces, countBatch, currentFile, mustResolve, overrideOf, regionClass, segLens, segRows, sideType, state, unresolvedCount } from "./state.js";
 
 export function focusFirstConflict() {
@@ -37,7 +37,8 @@ export function regionRowsHtml(f, seg, idx, no, start, end) {
   const editable = seg.kind !== "ctx";
   const ci = seg.kind === "conflict" ? seg.conflictIndex : null;
   const tO = sideType(seg, "ours"), tT = sideType(seg, "theirs");
-  const resolved = ci !== null && f.resolutions[ci].origin !== "unresolved";
+  const res = ci !== null ? (f.resolutions[ci] || { origin: "unresolved", lines: [] }) : null;
+  const resolved = ci !== null && res.origin !== "unresolved";
   const clsO = ci !== null ? (resolved ? null : "conflict") : tO;
   const clsT = ci !== null ? (resolved ? null : "conflict") : tT;
   const clsR = ci !== null ? (resolved ? "resolved" : "conflict") : (tO || tT);
@@ -49,7 +50,7 @@ export function regionRowsHtml(f, seg, idx, no, start, end) {
     const ec = editable ? 'contenteditable="true" spellcheck="false"' : "";
 
     const isConflict = ci !== null;
-    const isAI = isConflict && f.resolutions[ci].origin === "ai";
+    const isAI = isConflict && res.origin === "ai";
     const isAuto = editable && !isConflict;
     const seamL = editable
       ? `<div class="seam left"><div class="band ${clsO || ""}"></div>${k === 0 && isAI ? '<span class="ai-tag" title="这块由 AI 合并">AI</span>' : ""}${k === 0
@@ -202,6 +203,19 @@ export function renderPanes() {
         <button class="primary" data-act="decide-manual" data-side="ours">整文件采用 ours（${esc(SESSION.ours)}）</button>
         <button data-act="decide-manual" data-side="theirs">整文件采用 theirs（${esc(SESSION.theirs)}）</button>
         <button class="danger" data-act="reject-file">拒绝，保留冲突</button>
+      </div>`;
+    return;
+  }
+
+  if (!f.segs || f.segs.length === 0) {
+    panes.innerHTML = `<div class="notice info">
+        这个文件没有可渲染的三栏内容（可能是权限/重命名类冲突）。请用下方按钮整文件选边或跳过。
+      </div>
+      <div style="padding:16px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="primary" data-act="decide-manual" data-side="ours">整文件采用 ours（${esc(SESSION.ours)}）</button>
+        <button data-act="decide-manual" data-side="theirs">整文件采用 theirs（${esc(SESSION.theirs)}）</button>
+        <button data-act="reject-file">拒绝，保留冲突</button>
+        <button data-act="skip-file">跳过这个文件</button>
       </div>`;
     return;
   }
@@ -407,7 +421,8 @@ export function renderToolbar() {
 }
 
 export function renderConflictBar(f) {
-  const actionable = f.segs.map((seg, i) => ({ seg, i })).filter(x => x.seg.kind !== "ctx");
+  const segs = f.segs || [];
+  const actionable = segs.map((seg, i) => ({ seg, i })).filter(x => x.seg.kind !== "ctx");
   if (!actionable.length) return "";
   let cur = actionable.find(x => x.i === state.activeSeg);
   if (!cur) {
@@ -416,7 +431,7 @@ export function renderConflictBar(f) {
   }
   const seg = cur.seg;
   const ci = seg.kind === "conflict" ? seg.conflictIndex : null;
-  const r = ci !== null ? f.resolutions[ci] : null;
+  const r = ci !== null ? (f.resolutions[ci] || { origin: "unresolved", lines: [] }) : null;
   const ov = ci === null ? overrideOf(f, cur.i) : null;
   const allConflicts = f.segs.filter(x => x.kind === "conflict").map(x => x.conflictIndex).sort((a, b) => a - b);
   const pos = actionable.findIndex(x => x.i === state.activeSeg);
@@ -557,10 +572,15 @@ export function renderProgress() {
 export function render() {
   const sameFile = state._lastIndex === state.index;
   const anchor = sameFile ? captureScroll() : null;
-  renderSidebar(); renderToolbar(); renderAIBar(); renderPanes(); renderActions(); renderProgress();
-  if (anchor) restoreScroll(anchor);
-  state._lastIndex = state.index;
-
+  try {
+    renderSidebar(); renderToolbar(); renderAIBar(); renderPanes(); renderActions(); renderProgress();
+    if (anchor) restoreScroll(anchor);
+    state._lastIndex = state.index;
+  } catch (err) {
+    // 渲染异常时不要留白：把错误和当前文件信息显示出来
+    const f = state.files[state.index];
+    showFatal(err, `render 文件 ${state.index + 1}/${state.files.length} ${f ? f.path : "?"}`);
+  }
 }
 
 /* =====================================================================
@@ -579,12 +599,12 @@ export function celebrate(kind, path) {
 
 export function renderConflictState(f) {
   const lines = [];
-  f.segs.forEach(seg => {
-    if (seg.kind === "ctx") { for (let k = seg.s; k < seg.e; k++) lines.push(f.base[k]); return; }
+  (f.segs || []).forEach(seg => {
+    if (seg.kind === "ctx") { const base = f.base || []; for (let k = seg.s; k < seg.e; k++) lines.push(base[k] ?? ""); return; }
     lines.push(`<<<<<<< ours (${SESSION.ours})`);
-    seg.oursLines.forEach(l => lines.push(l));
+    (seg.oursLines || []).forEach(l => lines.push(l));
     lines.push("=======");
-    seg.theirsLines.forEach(l => lines.push(l));
+    (seg.theirsLines || []).forEach(l => lines.push(l));
     lines.push(`>>>>>>> theirs (${SESSION.theirs})`);
   });
   const html = lines.map(l =>

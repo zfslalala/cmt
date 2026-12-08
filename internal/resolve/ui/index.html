@@ -51,6 +51,17 @@
 
 <div class="fab" id="fab" aria-label="文件操作"></div>
 <div class="toast" id="toast"></div>
+<div class="fatal" id="fatal" hidden>
+  <div class="fatal-card">
+    <h3>界面渲染出错了</h3>
+    <p>把下面这段（含文件名和调用栈）发给开发者，就能定位问题。</p>
+    <pre id="fatalText"></pre>
+    <div class="fatal-actions">
+      <button class="primary" data-act="reload-page">重新加载</button>
+      <button data-act="dismiss-fatal">关闭</button>
+    </div>
+  </div>
+</div>
 
 <script type="module" src="main.js"></script>
 </body>

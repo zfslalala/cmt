@@ -44,7 +44,7 @@ export function currentFile() { return state.files[state.index]; }
 
 export const clone = v => (typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 
-export function unresolvedCount(f) { return Object.values(f.resolutions).filter(r => r.origin === "unresolved").length; }
+export function unresolvedCount(f) { return Object.values(f.resolutions || {}).filter(r => r.origin === "unresolved").length; }
 
 export function mustResolve(f) { return f.status === "pending" && unresolvedCount(f) > 0; }
 
@@ -121,7 +121,7 @@ export function sideType(seg, side) {
 
 export function buildPieces(f) {
   const pieces = [];
-  f.segs.forEach((seg, si) => {
+  (f.segs || []).forEach((seg, si) => {
     if (!state.foldContext || seg.kind !== "ctx" || (seg.e - seg.s) <= 6) { pieces.push({ ...seg, si }); return; }
     pieces.push({ ...seg, si, e: seg.s + 2 });
     pieces.push({ kind: "fold", n: seg.e - seg.s - 4, si });

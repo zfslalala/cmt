@@ -76,6 +76,12 @@ func Build(dir string) (*Session, error) {
 					Origin: OriginUnresolved,
 				}
 			}
+			if len(f.Segs) == 0 {
+				// 权限变更、重命名等冲突可能没有可渲染的分段：交给人工整文件选边，
+				// 否则界面会只剩表头（看起来像空白），接受时还可能写出空文件。
+				f.Manual = true
+				f.Reason = "没有可合并的分段（可能是权限或重命名冲突）"
+			}
 			if len(f.Resolutions) == 0 {
 				// 三方自动合并就能解决（没有真冲突块），不需要人决策。
 				f.Status = StatusPending

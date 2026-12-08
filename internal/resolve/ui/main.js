@@ -1,5 +1,5 @@
 // qg resolve UI · main.js（入口：事件绑定 + 启动）
-import { $, toast } from "./dom.js";
+import { $, hideFatal, showFatal, toast } from "./dom.js";
 import { acceptAll, acceptFile, applySidebarState, bulk, clearOverride, closeNow, decideManual, finish, goFile, jumpSeg, navSeg, navUnresolved, pickSeg, redo, rejectFile, reopenFile, resetAll, resolve, resolveSide, skipFile, snapshot, stayHere, toggleFold, toggleSidebar, toggleWrap, undo } from "./actions.js";
 import { SESSION, currentFile, state } from "./state.js";
 import { renderActions, renderToolbar } from "./render.js";
@@ -59,6 +59,8 @@ export const ACTIONS = {
   "jump":           el => jumpSeg(Number(el.dataset.seg)),
   "toggle-fold":    () => toggleFold(),
   "toggle-sidebar": () => toggleSidebar(),
+  "reload-page": () => location.reload(),
+  "dismiss-fatal": () => hideFatal(),
   "toggle-wrap":    () => toggleWrap(),
   "run-ai":         () => runAI(),
   "reset-all":      () => resetAll(),
@@ -117,6 +119,10 @@ if (paneArea && hbar) {
     hbar.scrollLeft += e.shiftKey ? e.deltaY : e.deltaX;
   }, { passive: false });
 }
+
+/* 全局错误兜底：任何渲染/运行期异常都显性展示 */
+window.addEventListener("error", e => showFatal(e.error || e.message, "error"));
+window.addEventListener("unhandledrejection", e => showFatal(e.reason, "promise"));
 
 /* =====================================================================
    启动
